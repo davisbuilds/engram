@@ -89,7 +89,7 @@ func TestRunSyncLifecycle(t *testing.T) {
 }
 
 // TestRunRememberAndShare pins the authoring write-path: create, idempotent
-// re-remember, canonical-side CONFLICT on a hand-edited file (exit 3, SC-13), and
+// re-remember, canonical-side CONFLICT on a hand-edited file (exit 3), and
 // a scope move via share.
 func TestRunRememberAndShare(t *testing.T) {
 	dir := t.TempDir()
