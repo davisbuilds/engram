@@ -1,6 +1,6 @@
 // Package store persists canonical memories. It is the write-side counterpart of
 // discover: it saves a memory into the canonical root while protecting a
-// hand-edited canonical file from being silently overwritten (SC-13).
+// hand-edited canonical file from being silently overwritten.
 package store
 
 import (
