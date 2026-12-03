@@ -692,7 +692,7 @@ func worseExit(a, b int) int {
 func conflictNextSteps(actions []sync.Action) []NextStep {
 	var steps []NextStep
 	for _, a := range actions {
-		if a.Kind == sync.Conflict && strings.HasPrefix(a.Note, sync.HeldEditNote) {
+		if a.Kind == sync.Conflict && a.Reason == sync.ReasonHeldEdit {
 			steps = append(steps, NextStep{
 				Reason:  "the shared render of " + a.Name + " was edited in place; import --shared takes it when canonical has not moved, else lists how to settle it",
 				Command: "engram import claude-code --shared --apply",

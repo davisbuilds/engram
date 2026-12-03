@@ -138,21 +138,21 @@ func (t ClaudeSharedTarget) planRules() (Action, bool, error) {
 		if occupied, lerr := pathOccupied(t.RulesFile); lerr != nil {
 			return Action{}, false, lerr
 		} else if occupied {
-			return Action{Conflict, RulesActionName, t.RulesFile, "rules path is occupied and is not engram-owned"}, true, nil
+			return Action{Kind: Conflict, Name: RulesActionName, Path: t.RulesFile, Note: "rules path is occupied and is not engram-owned", Reason: ReasonUnowned}, true, nil
 		}
 	}
 	want := len(t.Desired) > 0
 	switch {
 	case exists && !marker.IsSharedRules(cur):
 		if want {
-			return Action{Conflict, RulesActionName, t.RulesFile, "target exists and is not engram-owned"}, true, nil
+			return Action{Kind: Conflict, Name: RulesActionName, Path: t.RulesFile, Note: "target exists and is not engram-owned", Reason: ReasonUnowned}, true, nil
 		}
 	case want && !exists:
-		return Action{Create, RulesActionName, t.RulesFile, ""}, true, nil
+		return Action{Kind: Create, Name: RulesActionName, Path: t.RulesFile, Note: ""}, true, nil
 	case want && !bytes.Equal(cur, SharedRulesContent(t.Dir)):
-		return Action{Update, RulesActionName, t.RulesFile, ""}, true, nil
+		return Action{Kind: Update, Name: RulesActionName, Path: t.RulesFile, Note: ""}, true, nil
 	case !want && exists && !t.KeepStale:
-		return Action{Stale, RulesActionName, t.RulesFile, "nothing is shared"}, true, nil
+		return Action{Kind: Stale, Name: RulesActionName, Path: t.RulesFile, Note: "nothing is shared"}, true, nil
 	}
 	return Action{}, false, nil
 }

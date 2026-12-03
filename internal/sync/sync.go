@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -38,12 +39,28 @@ const (
 	Conflict ActionKind = "CONFLICT"
 )
 
+type ConflictReason string
+
+const (
+	ReasonUnowned          ConflictReason = "unowned"
+	ReasonCaseVariant      ConflictReason = "case_variant"
+	ReasonHeldEdit         ConflictReason = "held_edit"
+	ReasonOwnershipUnknown ConflictReason = "ownership_unknown"
+	ReasonDuplicateName    ConflictReason = "duplicate_name"
+	ReasonPathOccupied     ConflictReason = "path_occupied"
+)
+
 // Action is one planned change to the harness store.
 type Action struct {
-	Kind ActionKind `json:"kind"`
-	Name string     `json:"name"`
-	Path string     `json:"path"`
-	Note string     `json:"note,omitempty"`
+	Kind   ActionKind     `json:"kind"`
+	Name   string         `json:"name"`
+	Path   string         `json:"path"`
+	Note   string         `json:"note,omitempty"`
+	Reason ConflictReason `json:"-"`
+}
+
+func (a Action) String() string {
+	return fmt.Sprintf("{%s %s %s %s}", a.Kind, a.Name, a.Path, a.Note)
 }
 
 // Result reports what apply did.
@@ -139,21 +156,21 @@ func (t ClaudeTarget) Plan() ([]Action, error) {
 		path := filepath.Join(t.MemoryDir, rr.FileName)
 
 		if _, isUnmarked := unmarked[m.Name]; isUnmarked {
-			actions = append(actions, Action{Conflict, m.Name, path, "target exists and is not engram-owned"})
+			actions = append(actions, Action{Kind: Conflict, Name: m.Name, Path: path, Note: "target exists and is not engram-owned", Reason: ReasonUnowned})
 			continue
 		}
 		cur, exists := owned[m.Name]
 		if exists && t.held(m.Name, cur.content, m) {
-			actions = append(actions, Action{Conflict, m.Name, path, HeldEditNote})
+			actions = append(actions, Action{Kind: Conflict, Name: m.Name, Path: path, Note: HeldEditNote, Reason: ReasonHeldEdit})
 			continue
 		}
 		switch {
 		case !exists && fileExists(path):
 			// WHY: The name matched neither map, yet the path resolves to a file: a
 			// case-folding filesystem is aliasing a hand-authored case variant.
-			actions = append(actions, Action{Conflict, m.Name, path, "target exists (as a case variant) and is not engram-owned"})
+			actions = append(actions, Action{Kind: Conflict, Name: m.Name, Path: path, Note: "target exists (as a case variant) and is not engram-owned", Reason: ReasonCaseVariant})
 		case !exists:
-			actions = append(actions, Action{Create, m.Name, path, ""})
+			actions = append(actions, Action{Kind: Create, Name: m.Name, Path: path, Note: ""})
 		default:
 			// WHY: Desired content is derived from the existing file so unmanaged
 			// frontmatter keys are preserved; a file already in that shape is a no-op.
@@ -162,7 +179,7 @@ func (t ClaudeTarget) Plan() ([]Action, error) {
 				return nil, cerr
 			}
 			if !bytes.Equal(cur.content, want) || !indexInSync(t.MemoryDir, m.Name, rr.IndexLine) {
-				actions = append(actions, Action{Update, m.Name, path, ""})
+				actions = append(actions, Action{Kind: Update, Name: m.Name, Path: path, Note: ""})
 			}
 		}
 	}
@@ -176,9 +193,9 @@ func (t ClaudeTarget) Plan() ([]Action, error) {
 			// WHY: Held while canonical may be incomplete, unless the operator named
 			// this render for discarding.
 		case t.held(name, cur.content, t.Known[name]):
-			actions = append(actions, Action{Conflict, name, cur.path, HeldEditNote + "; it no longer renders here"})
+			actions = append(actions, Action{Kind: Conflict, Name: name, Path: cur.path, Note: HeldEditNote + "; it no longer renders here", Reason: ReasonHeldEdit})
 		default:
-			actions = append(actions, Action{Stale, name, cur.path, "canonical no longer renders here"})
+			actions = append(actions, Action{Kind: Stale, Name: name, Path: cur.path, Note: "canonical no longer renders here"})
 		}
 	}
 	sortActions(actions)
@@ -273,8 +290,6 @@ func hasSelectedMemory(names map[string]bool, desired []*schema.CanonicalMemory)
 	return false
 }
 
-// HeldEditNote opens the note of a CONFLICT that holds an edited render, so a
-// caller can tell it from a hand-authored file blocking a render.
 const HeldEditNote = "edited in place since engram rendered it"
 
 // content is the file engram writes for m over existing: claudeContent, plus

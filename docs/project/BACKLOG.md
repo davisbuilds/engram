@@ -59,11 +59,6 @@ remain implicit:
   `ambiguous_source`) are not listed in `docs/cli.md`, which describes them only
   in prose. Next: one relation function the three share, then document the
   reasons.
-- **`CONFLICT` sub-states live only in `Action.Note` text.** Unmarked file, case
-  variant and held edit are told apart by `strings.HasPrefix(a.Note,
-  sync.HeldEditNote)` in `conflictNextSteps` and in reconcile's held-edit
-  check. An additive typed `reason` on
-  `Action` would let agents branch without parsing prose.
 - **Canonical root state is re-derived per command.** `rootAbsent`,
   `canonReadLock`'s missing flag, `discover.Locate` (missing reads as empty) and
   `status` each answer it, and a writer that renders must remember to capture
