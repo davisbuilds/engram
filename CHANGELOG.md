@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/davisbuilds/engram/compare/v0.8.2...v0.8.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* preserve provenance on automatic import scope revisions ([#91](https://github.com/davisbuilds/engram/issues/91)) ([86f3d78](https://github.com/davisbuilds/engram/commit/86f3d78d43c2d1509d4c17618d76043a01165146))
+
 ## [0.8.2](https://github.com/davisbuilds/engram/compare/v0.8.1...v0.8.2) (2026-11-26)
 
 
