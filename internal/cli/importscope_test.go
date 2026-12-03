@@ -91,6 +91,67 @@ func TestDecideImportScope_AuthoritativeScopeOnlyRevises(t *testing.T) {
 	}
 }
 
+func TestDecideImportScope_AuthoritativeProvenanceDiff(t *testing.T) {
+	for _, body := range []string{"b", "curated body"} {
+		t.Run(body, func(t *testing.T) {
+			existing := mem("project:oldname", "d", body)
+			existing.Provenance = schema.Provenance{Origin: "import:claude-code", Author: "curator"}
+			cand := mem("project:newname", "d", "b")
+			cand.Provenance.Origin = "import:claude-code"
+			got, force, note := decideImportScope(existing, cand, true)
+			wantForce := body == "b"
+			if got != cand.Scope || force != wantForce || note != "" {
+				t.Errorf("got (%q,%v,%q), want (%q,%v,\"\")", got, force, note, cand.Scope, wantForce)
+			}
+			if existing.Provenance.Author != "curator" || cand.Provenance.Author != "" {
+				t.Error("scope decision changed provenance")
+			}
+		})
+	}
+}
+
+func TestMergeImportsScopeRevisionPreservesProvenance(t *testing.T) {
+	for _, apply := range []bool{false, true} {
+		t.Run(map[bool]string{false: "preview", true: "apply"}[apply], func(t *testing.T) {
+			root := ""
+			stored := mem("project:oldname", "d", "b")
+			stored.Provenance = schema.Provenance{Origin: "import:claude-code", Author: "curator"}
+			if apply {
+				root = t.TempDir()
+				release, err := canonLock(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer release()
+				if _, _, err := store.Save(root, stored, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cand := mem("project:newname", "d", "b")
+			cand.Provenance.Origin = "import:claude-code"
+			merged, entries, hadConflict, _, err := mergeImports(root, []*schema.CanonicalMemory{stored}, claudeImport(cand), nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if outcome := entries[0]["results"].([]map[string]string)[0]["outcome"]; hadConflict || outcome != "updated" {
+				t.Errorf("conflict = %t, outcome = %q; want false, updated", hadConflict, outcome)
+			}
+			if len(merged) != 1 || merged[0].Scope != cand.Scope || merged[0].Provenance != stored.Provenance {
+				t.Errorf("merged = %+v; want new scope and stored provenance", merged)
+			}
+			if apply {
+				got, _, found, err := store.Load(root, cand.Name)
+				if err != nil || !found {
+					t.Fatalf("load: found=%t, err=%v", found, err)
+				}
+				if got.Scope != cand.Scope || got.Provenance != stored.Provenance {
+					t.Errorf("saved scope = %q, author = %q; want %q, curator", got.Scope, got.Provenance.Author, cand.Scope)
+				}
+			}
+		})
+	}
+}
+
 // An authoritative import whose body ALSO diverges (canonical was curated) is a
 // real content conflict, not a scope revision: keep the derived scope but do NOT
 // force — the save path reports the conflict for a human/curate to resolve.

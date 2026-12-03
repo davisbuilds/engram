@@ -9,6 +9,7 @@ import (
 
 	"github.com/davisbuilds/engram/internal/importer"
 	"github.com/davisbuilds/engram/internal/schema"
+	"github.com/davisbuilds/engram/internal/store"
 )
 
 func claudeImport(cand *schema.CanonicalMemory) []importGather {
@@ -364,10 +365,8 @@ func TestImportDryRunRowShowsThePreservedScope(t *testing.T) {
 	}
 }
 
-// A live single import in a real repo may revise a stored scope when scope is the
-// only difference (a repo rename). Apply forces that as `updated`; the dry-run
-// must predict the same instead of reporting a conflict.
-func TestImportDryRunPredictsAForcedScopeRevision(t *testing.T) {
+func scopeImportFixture(t *testing.T) (string, []string) {
+	t.Helper()
 	dir := t.TempDir()
 	repo := filepath.Join(dir, "newname")
 	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
@@ -386,8 +385,18 @@ func TestImportDryRunPredictsAForcedScopeRevision(t *testing.T) {
 			t.Fatalf("seed import exit = %d", code)
 		}
 	}()
+	return canon, args
+}
+
+func TestImportDryRunPredictsAForcedScopeRevision(t *testing.T) {
+	canon, args := scopeImportFixture(t)
 	file := filepath.Join(canon, "renamed-lesson.md")
 	setCanonicalScope(t, file, "project:newname", "project:oldname")
+	stored, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, file, strings.Replace(string(stored), "provenance:\n", "provenance:\n    author: curator\n", 1))
 
 	_, dry := importRows(t, append([]string{"import", "claude-code"}, args...)...)
 	if got := dry["renamed-lesson"]["outcome"]; got != "updated" {
@@ -400,5 +409,58 @@ func TestImportDryRunPredictsAForcedScopeRevision(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "\nscope: project:newname\n") {
 		t.Errorf("apply did not revise the scope:\n%s", b)
+	}
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "author: curator\n") {
+		t.Errorf("apply stripped stored provenance:\n%s", b)
+	}
+}
+
+func TestImportScopeRevisionExplicitChoices(t *testing.T) {
+	for _, choice := range []string{"automatic", "--keep", "--refresh"} {
+		t.Run(choice, func(t *testing.T) {
+			canon, args := scopeImportFixture(t)
+			stored, file, found, err := store.Load(canon, "renamed-lesson")
+			if err != nil || !found {
+				t.Fatalf("load: found=%t, err=%v", found, err)
+			}
+			stored.Scope = "project:oldname"
+			stored.Provenance = schema.Provenance{Origin: "import:codex", Author: "curator"}
+			before, err := stored.Render()
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, file, string(before))
+			cmd := []string{"import", "claude-code"}
+			wantOutcome, wantCode := "updated", exitOK
+			if choice != "automatic" {
+				cmd = append(cmd, choice, stored.Name)
+			}
+			if choice == "--keep" {
+				wantOutcome, wantCode = "conflict", exitConflicts
+			}
+			if code, dry := importRows(t, append(cmd, args...)...); code != exitOK || dry[stored.Name]["outcome"] != wantOutcome {
+				t.Errorf("preview: exit=%d row=%v; want exit 0, %s", code, dry[stored.Name], wantOutcome)
+			}
+			if after, err := os.ReadFile(file); err != nil || string(after) != string(before) {
+				t.Fatal("preview changed canonical")
+			}
+			if code, applied := importRows(t, append(append(cmd, "--apply"), args...)...); code != wantCode || applied[stored.Name]["outcome"] != wantOutcome {
+				t.Errorf("apply: exit=%d row=%v; want exit %d, %s", code, applied[stored.Name], wantCode, wantOutcome)
+			}
+			got, _, found, err := store.Load(canon, stored.Name)
+			if err != nil || !found {
+				t.Fatalf("load: found=%t, err=%v", found, err)
+			}
+			wantScope, wantOrigin, wantAuthor := "project:newname", stored.Provenance.Origin, "curator"
+			switch choice {
+			case "--keep":
+				wantScope = stored.Scope
+			case "--refresh":
+				wantOrigin, wantAuthor = "import:claude-code", ""
+			}
+			if got.Scope != wantScope || got.Provenance.Origin != wantOrigin || got.Provenance.Author != wantAuthor {
+				t.Errorf("saved scope=%q, origin=%q, author=%q; want %q, %q, %q", got.Scope, got.Provenance.Origin, got.Provenance.Author, wantScope, wantOrigin, wantAuthor)
+			}
+		})
 	}
 }

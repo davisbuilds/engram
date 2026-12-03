@@ -39,10 +39,6 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
   PID 1, without `--init`) keeps them as zombies, one batch per timed-out run. On
   Linux, marking engram a child subreaper (`PR_SET_CHILD_SUBREAPER`) and reaping
   after the kill would keep them; macOS has no equivalent and launchd reaps.
-- **`scopeIsSoleDiff` is stricter than `store.Plan`.** It requires a full-render
-  match including provenance, so an authoritative scope-only rename is refused
-  when the stored memory carries one more provenance field than the candidate.
-  Compare with provenance neutralized, as `Plan` does.
 
 ## Implicit state machines (audit 2026-11-11)
 

@@ -375,9 +375,15 @@ func cmdImport(e *env, name string, args []string) int {
 			}
 			outcome, planned := store.Plan(stored, m)
 			overridable := outcome == store.Conflict || outcome == store.CanonicalAhead
+			if keep[m.Name] && outcome == store.Conflict {
+				force = false
+			}
 			if outcome == store.Created || outcome == store.Updated || (overridable && (force || refresh[m.Name])) {
 				if overridable {
 					planned = m
+					if force && !refresh[m.Name] {
+						planned = planScopeRevision(stored, m)
+					}
 				}
 				batch[m.Name] = planned
 			}
@@ -462,6 +468,7 @@ func cmdImport(e *env, name string, args []string) int {
 			pre, _ := store.Plan(stored, m)
 			if pre == store.Conflict && !keepable(stored, m) {
 				warns = append(warns, keepDeclined(m.Name))
+				force = false
 			} else if pre == store.Conflict {
 				kept := *stored
 				kept.Provenance.ImportHash = m.Provenance.ImportHash
@@ -482,7 +489,11 @@ func cmdImport(e *env, name string, args []string) int {
 			wasConflict = pre == store.Conflict || pre == store.CanonicalAhead
 			force = force || wasConflict
 		}
-		outcome, _, serr := store.Save(s.cfg.CanonicalRoot, m, force)
+		candidate := m
+		if force && !wasConflict {
+			candidate = planScopeRevision(stored, m)
+		}
+		outcome, _, serr := store.Save(s.cfg.CanonicalRoot, candidate, force)
 		if serr != nil {
 			e.emit(name, false, base, nil, &RespError{Code: "save", Message: serr.Error()}, nil)
 			return exitError
