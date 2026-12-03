@@ -335,6 +335,10 @@ not harness support, readiness, installation elsewhere or consumption.
   fails to parse or validate, or another file shares the name): that memory is
   never written, even with `--force` or `--refresh`, until the file is fixed, and
   the rest of the batch proceeds. `reconcile` reports the same rows.
+  A live single import may revise an existing memory's scope when all other
+  content and metadata agree, ignoring provenance differences. This automatic
+  scope revision preserves populated stored provenance and backfills empty fields
+  using the same rules as an import whose content agrees with canonical.
   **Import knows which side moved.** Each candidate records
   `provenance.import_hash`, a hash of what the native authors (description, type,
   body), and canonical keeps it as the *merge base* whenever the two agree. When

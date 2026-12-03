@@ -244,10 +244,14 @@ func mergeImports(saveRoot string, existing []*schema.CanonicalMemory, imports [
 			}
 			outcome, planned := store.Plan(stored, m)
 			if force && (outcome == store.Conflict || outcome == store.CanonicalAhead) {
-				outcome, planned = store.Updated, m
+				outcome, planned = store.Updated, planScopeRevision(stored, m)
 			}
 			if saveRoot != "" {
-				outcome, _, err = store.Save(saveRoot, m, force)
+				candidate := m
+				if force {
+					candidate = planned
+				}
+				outcome, _, err = store.Save(saveRoot, candidate, force)
 				if err != nil {
 					return nil, nil, false, notes, err
 				}

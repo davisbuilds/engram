@@ -55,7 +55,8 @@ func decideImportScope(existing, cand *schema.CanonicalMemory, authoritative boo
 		note = fmt.Sprintf(
 			"scope for %q kept as %q; a provisional import derived %q but does not re-scope an existing memory "+
 				"(re-import from within the project, or curate, to change scope)",
-			cand.Name, existing.Scope, cand.Scope)
+			cand.Name, existing.Scope, cand.Scope,
+		)
 		return existing.Scope, false, note
 	}
 	if scopeIsSoleDiff(existing, cand) {
@@ -66,15 +67,18 @@ func decideImportScope(existing, cand *schema.CanonicalMemory, authoritative boo
 	return cand.Scope, false, ""
 }
 
-// scopeIsSoleDiff reports whether the only difference between existing and cand is
-// their scope: it renders existing with cand's scope substituted and checks that
-// the result is byte-identical to cand's render. When true, an authoritative
-// import is a clean scope revision (e.g. a repo rename); when false, other fields
-// diverged and the change is a genuine content conflict.
 func scopeIsSoleDiff(existing, cand *schema.CanonicalMemory) bool {
 	probe := *existing
 	probe.Scope = cand.Scope
+	probe.Provenance = cand.Provenance
 	er, err1 := probe.Render()
 	cr, err2 := cand.Render()
 	return err1 == nil && err2 == nil && bytes.Equal(er, cr)
+}
+
+func planScopeRevision(existing, cand *schema.CanonicalMemory) *schema.CanonicalMemory {
+	probe := *existing
+	probe.Scope = cand.Scope
+	_, planned := store.Plan(&probe, cand)
+	return planned
 }
