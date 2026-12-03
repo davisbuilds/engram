@@ -157,7 +157,7 @@ func cmdReconcile(e *env, name string, _ []string) int {
 	syncLead := func(actions []sync.Action) []NextStep {
 		var rest []sync.Action
 		for _, a := range actions {
-			if !planned[a.Name] || !strings.HasPrefix(a.Note, sync.HeldEditNote) {
+			if !planned[a.Name] || a.Reason != sync.ReasonHeldEdit {
 				rest = append(rest, a)
 			}
 		}

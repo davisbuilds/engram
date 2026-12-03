@@ -180,9 +180,9 @@ func (p Purge) planClaude(dir string) ([]Action, error) {
 				// WHY: Retirement still removes it, but never silently.
 				note += "; discards an in-place edit not yet imported"
 			}
-			actions = append(actions, Action{Stale, name, f.path, note})
+			actions = append(actions, Action{Kind: Stale, Name: name, Path: f.path, Note: note})
 		} else if _, ok := currentIndexLine(dir, name); ok {
-			actions = append(actions, Action{Stale, name, indexPath(dir), purgeNote + " (index line)"})
+			actions = append(actions, Action{Kind: Stale, Name: name, Path: indexPath(dir), Note: purgeNote + " (index line)"})
 		}
 	}
 	return actions, nil
@@ -214,7 +214,7 @@ func (p Purge) planSharedRules() (Action, bool, error) {
 			return Action{}, false, nil
 		}
 	}
-	return Action{Stale, RulesActionName, p.SharedRulesFile, purgeNote + " (nothing left shared)"}, true, nil
+	return Action{Kind: Stale, Name: RulesActionName, Path: p.SharedRulesFile, Note: purgeNote + " (nothing left shared)"}, true, nil
 }
 
 func (p Purge) planCodex() ([]Action, error) {
@@ -228,7 +228,7 @@ func (p Purge) planCodex() ([]Action, error) {
 	var actions []Action
 	for name, n := range owned {
 		if slices.Contains(p.Names, name) {
-			actions = append(actions, Action{Stale, name, n.path, purgeNote})
+			actions = append(actions, Action{Kind: Stale, Name: name, Path: n.path, Note: purgeNote})
 		}
 	}
 	return actions, nil

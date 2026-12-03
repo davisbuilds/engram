@@ -68,11 +68,11 @@ func (t CodexTarget) Plan() ([]Action, error) {
 			if occupied, lerr := pathOccupied(t.instructionsPath()); lerr != nil {
 				return nil, lerr
 			} else if occupied {
-				return []Action{{Conflict, instructionsFile, t.instructionsPath(), "instructions path is occupied and ownership cannot be established"}}, nil
+				return []Action{{Kind: Conflict, Name: instructionsFile, Path: t.instructionsPath(), Note: "instructions path is occupied and ownership cannot be established", Reason: ReasonOwnershipUnknown}}, nil
 			}
 		}
 		if err == nil && !bytes.Equal(cur, []byte(render.CodexInstructions)) {
-			return []Action{{Conflict, instructionsFile, t.instructionsPath(), "existing instructions differ; ownership cannot be established"}}, nil
+			return []Action{{Kind: Conflict, Name: instructionsFile, Path: t.instructionsPath(), Note: "existing instructions differ; ownership cannot be established", Reason: ReasonOwnershipUnknown}}, nil
 		}
 	}
 	owned, err := scanCodexNotes(t.notesDir())
@@ -87,7 +87,7 @@ func (t CodexTarget) Plan() ([]Action, error) {
 		if fileExists(t.instructionsPath()) {
 			kind = Update
 		}
-		actions = append(actions, Action{kind, instructionsFile, t.instructionsPath(), "extension instructions"})
+		actions = append(actions, Action{Kind: kind, Name: instructionsFile, Path: t.instructionsPath(), Note: "extension instructions"})
 	}
 
 	desired := map[string]bool{}
@@ -103,7 +103,7 @@ func (t CodexTarget) Plan() ([]Action, error) {
 		cur, exists := owned[m.Name]
 		switch {
 		case t.Names != nil && cur.duplicate:
-			actions = append(actions, Action{Conflict, m.Name, cur.path, "multiple engram-owned notes claim this canonical name"})
+			actions = append(actions, Action{Kind: Conflict, Name: m.Name, Path: cur.path, Note: "multiple engram-owned notes claim this canonical name", Reason: ReasonDuplicateName})
 		case !exists:
 			path := t.notesDir()
 			if t.Names != nil {
@@ -111,18 +111,18 @@ func (t CodexTarget) Plan() ([]Action, error) {
 				if occupied, err := pathOccupied(path); err != nil {
 					return nil, err
 				} else if occupied {
-					actions = append(actions, Action{Conflict, m.Name, path, "new note filename is already occupied"})
+					actions = append(actions, Action{Kind: Conflict, Name: m.Name, Path: path, Note: "new note filename is already occupied", Reason: ReasonPathOccupied})
 					continue
 				}
 			}
-			actions = append(actions, Action{Create, m.Name, path, "new note"})
+			actions = append(actions, Action{Kind: Create, Name: m.Name, Path: path, Note: "new note"})
 		case !bytes.Equal(cur.content, rr.Content):
-			actions = append(actions, Action{Update, m.Name, cur.path, ""})
+			actions = append(actions, Action{Kind: Update, Name: m.Name, Path: cur.path, Note: ""})
 		}
 	}
 	for name, cur := range owned {
 		if t.Names == nil && !desired[name] && !t.KeepStale && (t.InView == nil || t.InView(name, cur.scope)) {
-			actions = append(actions, Action{Stale, name, cur.path, "canonical no longer renders here"})
+			actions = append(actions, Action{Kind: Stale, Name: name, Path: cur.path, Note: "canonical no longer renders here"})
 		}
 	}
 	sortActions(actions)
