@@ -12,6 +12,28 @@ import (
 	"github.com/davisbuilds/engram/internal/schema"
 )
 
+func TestNativeDiffMergeBaseReasonsDocumented(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "cli.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, mergeBase, found := strings.Cut(string(doc), "`merge_base` reports")
+	if !found {
+		t.Fatal("CLI contract has no merge_base description")
+	}
+	reasons, _, found := strings.Cut(mergeBase, "Otherwise it reports")
+	if !found {
+		t.Fatal("CLI contract has no recorded-base description after merge_base reasons")
+	}
+	for _, reason := range mergeBaseReasons {
+		t.Run(reason, func(t *testing.T) {
+			if !strings.Contains(reasons, "`"+reason+"`") {
+				t.Errorf("CLI contract merge_base reasons missing `%s`", reason)
+			}
+		})
+	}
+}
+
 func TestNativeDiffShowsCanonicalAndNativeBodies(t *testing.T) {
 	_, _, args := orphanFixture(t)
 	code, env := runEnvelope(t, append([]string{"diff", "--native", "codex", "--name", "old-group", "--source-name", "new-group"}, args...)...)
@@ -195,6 +217,12 @@ func TestNativeDiffMissingAndMalformedSourcesStayDistinct(t *testing.T) {
 			if kind == "withheld" {
 				row := data["native"].([]any)[0].(map[string]any)
 				if row["relation"] != "canonical_unavailable" || row["merge_base"].(map[string]any)["reason"] != "canonical_unavailable" {
+					t.Fatal(row)
+				}
+			}
+			if kind == "missing_canonical" {
+				row := data["native"].([]any)[0].(map[string]any)
+				if row["merge_base"].(map[string]any)["reason"] != "canonical_missing" {
 					t.Fatal(row)
 				}
 			}

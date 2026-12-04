@@ -17,6 +17,24 @@ import (
 	"github.com/davisbuilds/engram/internal/store"
 )
 
+const (
+	mergeBaseCanonicalMissing     = "canonical_missing"
+	mergeBaseCanonicalUnavailable = "canonical_unavailable"
+	mergeBaseAmbiguousSource      = "ambiguous_source"
+	mergeBaseCrossNameComparison  = "cross_name_comparison"
+	mergeBaseNoRecordedBase       = "no_recorded_base"
+	mergeBaseLineageMismatch      = "lineage_mismatch"
+)
+
+var mergeBaseReasons = []string{
+	mergeBaseCanonicalMissing,
+	mergeBaseCanonicalUnavailable,
+	mergeBaseAmbiguousSource,
+	mergeBaseCrossNameComparison,
+	mergeBaseNoRecordedBase,
+	mergeBaseLineageMismatch,
+}
+
 type nativeComparison struct {
 	Source         string                  `json:"source"`
 	Memory         *schema.CanonicalMemory `json:"memory"`
@@ -97,7 +115,7 @@ func cmdNativeDiff(e *env, command string, pa parsedArgs) int {
 		switch {
 		case cerr != nil:
 			relation = "canonical_unavailable"
-			mergeBase = map[string]any{"available": false, "reason": "canonical_unavailable"}
+			mergeBase = map[string]any{"available": false, "reason": mergeBaseCanonicalUnavailable}
 		case canonical == nil:
 			relation = "canonical_missing"
 		case len(content) == 0:
@@ -154,23 +172,23 @@ func comparisonSource(harness, home string, m *schema.CanonicalMemory, shared bo
 func comparisonBase(canonical, native *schema.CanonicalMemory, ambiguous, shared bool, stamp string) map[string]any {
 	unavailable := func(reason string) map[string]any { return map[string]any{"available": false, "reason": reason} }
 	if canonical == nil {
-		return unavailable("canonical_missing")
+		return unavailable(mergeBaseCanonicalMissing)
 	}
 	if ambiguous {
-		return unavailable("ambiguous_source")
+		return unavailable(mergeBaseAmbiguousSource)
 	}
 	if canonical.Name != native.Name {
-		return unavailable("cross_name_comparison")
+		return unavailable(mergeBaseCrossNameComparison)
 	}
 	hash := canonical.Provenance.ImportHash
 	if shared {
 		hash = stamp
 	}
 	if hash == "" {
-		return unavailable("no_recorded_base")
+		return unavailable(mergeBaseNoRecordedBase)
 	}
 	if !shared && !store.SameLineage(canonical.Provenance, native.Provenance) {
-		return unavailable("lineage_mismatch")
+		return unavailable(mergeBaseLineageMismatch)
 	}
 	return map[string]any{"available": true, "hash": hash, "native_matches": schema.NativeHash(native) == hash, "canonical_matches": schema.NativeHash(canonical) == hash}
 }

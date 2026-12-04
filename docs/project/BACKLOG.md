@@ -50,11 +50,8 @@ remain implicit:
   `import_hash`), `planSharedEdits` (render stamp `engram_base`) and `diff
   --native` (`comparisonBase`) each decide native-moved / canonical-moved /
   both / same separately. `diff --native --shared` treats an invalid edit as a
-  scan error where import reports `invalid`, and its `merge_base.reason` values
-  (`no_recorded_base`, `lineage_mismatch`, `cross_name_comparison`,
-  `ambiguous_source`) are not listed in `docs/cli.md`, which describes them only
-  in prose. Next: one relation function the three share, then document the
-  reasons.
+  scan error where import reports `invalid`. Next: one relation function the
+  three share.
 - **Canonical root state is re-derived per command.** `rootAbsent`,
   `canonReadLock`'s missing flag, `discover.Locate` (missing reads as empty) and
   `status` each answer it, and a writer that renders must remember to capture
