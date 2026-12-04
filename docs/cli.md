@@ -728,11 +728,19 @@ not harness support, readiness, installation elsewhere or consumption.
   name normalization and Codex echo removal, not raw file-byte comparison.
   Scope differences derived from the live filesystem remain visible in `differs`.
 
-  `merge_base` reports `available: false` with a reason when there is no canonical
-  memory/base, a different name/lineage, or multiple matches. Otherwise it reports
-  the recorded hash and `native_matches`/`canonical_matches`. Claude shared mode
-  uses the render stamp, not canonical's native-import hash. Historical base text
-  is not stored and is never fabricated. `relation` is `canonical_missing`,
+  `merge_base` reports `available: false` with one of these reasons:
+
+  - `canonical_missing`: no canonical memory of that name.
+  - `canonical_unavailable`: canonical memory unreadable or withheld.
+  - `ambiguous_source`: more than one native match.
+  - `cross_name_comparison`: `--source-name` differs from `--name`.
+  - `no_recorded_base`: no import hash, or no render stamp with `--shared`.
+  - `lineage_mismatch`: provenance shows a different lineage; not checked with
+    `--shared`.
+
+  Otherwise it reports the recorded hash and `native_matches`/`canonical_matches`.
+  Claude shared mode uses the render stamp, not canonical's native-import hash.
+  Historical base text is not stored and is never fabricated. `relation` is `canonical_missing`,
   `canonical_unavailable`, `same_content`, `different_content`, `native_changed`, `canonical_changed` or
   `both_changed`, describing only the native-authored fields. It is not semantic
   coverage or an import outcome: scope decisions, tombstones and mutation policy
