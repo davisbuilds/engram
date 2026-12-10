@@ -219,6 +219,35 @@ func TestCurateAgentRunFailureSurfaces(t *testing.T) {
 	}
 }
 
+func TestCurateFailedCodexRunDoesNotApplyEarlierProposal(t *testing.T) {
+	dir := t.TempDir()
+	canon := filepath.Join(dir, "canonical")
+	seedCanon(t, canon, "victim")
+	cfg := filepath.Join(dir, "config.yaml")
+	writeFile(t, cfg, "canonical_root: "+canon+"\n")
+
+	failing := func(agentexec.Invocation) ([]byte, error) {
+		out := `{"type":"item.completed","item":{"type":"agent_message","text":"{\"operations\":[{\"op\":\"remove\",\"name\":\"victim\",\"reason\":\"synthetic\"}]}"}}`
+		out += "\n" + `{"type":"turn.failed","error":{"message":"synthetic provider failure"}}`
+		return []byte(out), errors.New("codex failed: synthetic provider failure")
+	}
+	code, resp := runCurate(t, curateEnv(cfg, true, failing), "--harness", "codex")
+	if code != exitError {
+		t.Fatalf("curate exit = %d, want %d", code, exitError)
+	}
+	failure, ok := resp["error"].(map[string]any)
+	if !ok || failure["code"] != "agent_run" || failure["message"] != "codex failed: synthetic provider failure" {
+		t.Fatalf("failure = %v", resp["error"])
+	}
+	data, ok := resp["data"].(map[string]any)
+	if !ok || data["invocation"] == nil || len(data) != 1 {
+		t.Fatalf("failed invocation exposed output or proposal data: %v", resp["data"])
+	}
+	if !exists(filepath.Join(canon, "victim.md")) {
+		t.Fatal("failed run applied an earlier proposal")
+	}
+}
+
 // The curate deadline reaches the runner: --timeout wins over curate.timeout in
 // config, which wins over the default; an invalid value is a usage error and no
 // agent runs.
