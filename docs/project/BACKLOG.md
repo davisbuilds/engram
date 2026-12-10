@@ -25,106 +25,91 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
 
 ## Correctness / robustness
 
-- **Codex curate has no verified failure-event handling.** `ExtractCodexText` now
-  parses the `codex exec --json` JSONL stream and returns the final
-  `agent_message`; an exit-0 run with no assistant message is reported as "no
-  agent message". A turn that fails *with* exit 0 (if that can happen) would land
-  in that same generic error rather than surfacing Codex's own failure text,
-  because the error-event shape has not been observed and captured. Capture a real
-  failing run and map its event to a specific error message.
+- **Preserve structured Codex curation failures.** Codex documents
+  [failure events in JSONL](https://learn.chatgpt.com/docs/non-interactive-mode#make-output-machine-readable).
+  In [Codex v0.175.0](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/exec/src/lib.rs#L1561-L1656),
+  a failed primary turn takes a nonzero exit path. Engram reports stderr or
+  the exit status as `agent_run` and leaves the structured stdout unused.
+  Qualify a failed run against the supported CLI, then surface the terminal
+  failure message when present and keep the stderr and exit-status fallbacks.
+- **Check reaping after curation times out.** The timeout sends `SIGKILL` to
+  the process group. The existing test verifies that helpers stop running
+  and treats a zombie as stopped. Check for retained zombies under a
+  non-reaping Linux PID 1 before choosing a reaping strategy.
 
-- **Curate: a timed-out agent's helpers can linger as zombies.** The timeout
-  SIGKILLs the agent's whole process group at once, so its helpers are reparented
-  to init when the leader dies. An init that does not reap (a container's bare
-  PID 1, without `--init`) keeps them as zombies, one batch per timed-out run. On
-  Linux, marking engram a child subreaper (`PR_SET_CHILD_SUBREAPER`) and reaping
-  after the kill would keep them; macOS has no equivalent and launchd reaps.
+## Implicit state machines
 
-## Implicit state machines (audit 2026-11-11)
-
-The import outcome vocabulary is now one typed set with one gate order
-(`internal/cli/importoutcome.go`). From the same code-reading audit, these
-remain implicit:
-
-- **Three-way merge relation, derived three times.** `store.Plan` (merge base
-  `import_hash`), `planSharedEdits` (render stamp `engram_base`) and `diff
-  --native` (`comparisonBase`) each decide native-moved / canonical-moved /
-  both / same separately. `diff --native --shared` treats an invalid edit as a
-  scan error where import reports `invalid`. Next: one relation function the
-  three share.
-- **Canonical root state is re-derived per command.** `rootAbsent`,
-  `canonReadLock`'s missing flag, `discover.Locate` (missing reads as empty) and
-  `status` each answer it, and a writer that renders must remember to capture
-  `absent` before its lock and call `holdAbsent`. Revisit when a new
-  rendering writer is added: give `canonView` the state instead.
+- **Align three-way comparison across import and diff.** `store.Plan`,
+  `planSharedEdits` and `comparisonBase` each compare native and canonical
+  content against recorded hashes. Share the comparison while preserving
+  each caller's base and eligibility rules. Include shared edits that parse
+  but fail validation, which `diff --native --shared` reports as scan errors and shared import
+  reports as `invalid`.
+- **Carry canonical-root state through rendering writers.** A read-only
+  discovery can treat a missing root as empty. A render must hold stale
+  removals when a root was missing before its writer acquired the lock.
+  Revisit when adding a rendering writer. Capture the distinction in
+  `canonView` so callers can reuse it alongside the incomplete-read state.
 
 ## Import quality
 
-- **Slug truncation is ugly-but-lossless; the real fix is a shorter signal.**
-  Task Group titles slugify to kebab and hard-cap at 60 chars. A cut that lands
-  mid-token (`...connector-availab`) reads badly but is deliberate: the slug is
-  an identity, and the trailing partial token is what keeps two long titles that
-  share their leading tokens distinct. Trimming back to the last token boundary
-  reads cleaner but can collapse both to the same slug — on import the second
-  then loses to a `store.Save` name conflict and never reaches canonical (tried
-  and reverted; see `Slugify`). The right fix is to derive the name from a
-  shorter signal than the full title, not to trim the title. Surfaced by a
-  read-only import dry-run against the real Codex MEMORY.md (36 Task Groups).
-  Deferred by Davis on 2026-11-25. Revisit when a shorter naming signal can
-  preserve the distinction between titles with the same leading tokens.
+- **Find a shorter, stable identity for Codex Task Groups.** `Slugify` caps
+  names at 60 characters. Trimming to the preceding token boundary can
+  introduce collisions between groups that differ within the final token.
+  The importer already reports collisions when multiple titles normalize to
+  the same name. Deferred on 2026-11-25. Revisit when a shorter naming signal
+  can preserve distinctions between titles and existing canonical identities.
+- **Qualify Codex v2 memory storage.** Engram's native reads target
+  `memories/MEMORY.md`, and its owned extension lives under
+  `memories/extensions/engram`. The [Codex memory docs](https://learn.chatgpt.com/docs/customization/memories#local-memory-storage)
+  describe `memories_v2` for fresh profiles and a dual-write transition
+  (checked 2026-12-09). Verify native import, diff and inventory on v1,
+  v2-only and dual-store profiles, including duplicate lessons. Separately
+  verify where Codex discovers Engram's extension before changing its path.
 
 ## Modelling
 
-- **Scope derivation depends on the live filesystem** (mitigated). Import derives
-  a memory's scope by resolving a path to a real git repo (single Claude import:
-  the cwd; `import --all`: each project slug reconstructed against the filesystem;
-  Codex: the Task Group's `applies_to: cwd=`). A repo → `project:<base>`, anything
-  else → `global`. The **re-scoping** hazard is now closed: a *provisional* import
-  (`import --all`, Codex, reconcile), whose paths may not resolve on this machine,
-  never overwrites an existing memory's scope — it preserves the stored scope and
-  surfaces a warning; only a *live single import* may revise scope, and only when
-  scope is the sole difference (see `internal/cli/decideImportScope`). Residual,
-  deferred: a memory imported *for the first time* from a machine lacking its repo
-  is still seeded `global` (no prior scope to preserve). A content-hash /
-  path-cache / "unresolved vs genuinely-global" signal would let that first import
-  distinguish "not a repo here" from "not a repo anywhere" and flag it.
-- **`remember` provenance timestamps.** `remember` sets `provenance.origin` but
-  not `created`/`modified`, to keep render output deterministic and idempotent.
-  A "preserve created, bump modified on change" policy would restore timestamps
-  without breaking idempotency.
+- **Scope derivation depends on the live filesystem.** Provisional
+  re-imports preserve the stored scope. A first import can still seed a
+  project memory as `global` if its source path points to a repository
+  unavailable on the importing machine. Distinguish an unresolved project
+  path from a path that is genuinely outside a repository before assigning
+  an initial scope.
+- **Set provenance timestamps on authored memories.** `remember` defaults
+  the origin and can accept supplied provenance through `--from-json`.
+  Define automatic creation and modification timestamps that preserve the
+  original creation date and leave repeated identical writes idempotent.
 
 ## Surface not yet built
 
-- **Maintained references in curation evidence.** The built-in proposer receives
-  canonical memories and name-similarity findings, so it cannot independently
-  establish whether external maintained guidance supersedes a prescription.
-  Explore optional, operator-selected references with explicit scope and
-  provenance. Keep semantic judgment in agents and distinguish reference evidence
-  from mutation authority. Deferred by Davis on 2026-11-25. Revisit when a design
-  addresses preservation and conflicts without assuming a workspace layout or
-  harness.
-- **Observed session consumption.** Inventory deliberately reports consumption
-  as unknown under the [CLI contract](../cli.md#operations). Stored renders,
-  loader wiring and timestamps describe delivery evidence.
-  Revisit when a supported harness exposes inspectable session-loading evidence.
-  Any integration must identify the harness/session and distinguish loading
-  from use, while keeping semantic judgments in agents.
-- Skills are project-scoped only (in-repo symlinks). Global install via the
-  workspace `~/.agents/skills` + skill-standardizer flow is a later promotion.
-  Deferred by Davis on 2026-11-25. Revisit when the memory skills are ready for
-  use outside this repository.
+- **Maintained references in curation evidence.** The built-in proposer
+  sees canonical memories and name-similarity findings. Operators can use
+  external evidence when preparing a proposal for `--proposal`. Explore
+  optional, operator-selected reference input for the built-in proposer with
+  explicit scope and provenance. Deferred on 2026-11-25 until a design can
+  handle conflicts and preservation independently of workspace layout.
+- **Observe session loading for specific memory artifacts.** Inventory
+  reports consumption as unknown under the [CLI contract](../cli.md#operations).
+  Claude Code exposes an [instruction-load hook](https://code.claude.com/docs/en/hooks#instructionsloaded)
+  for rules, and Codex reports [memory eligibility and citation metrics](https://learn.chatgpt.com/docs/config-file/config-advanced#metrics-catalog).
+  Qualify whether either surface can identify a specific rendered artifact
+  in a session. Record loading and evidence of use separately.
+- **Publish the capture and review skills for use outside this repo.** The
+  skills are available through project-scoped symlinks. Deferred on
+  2026-11-25. Revisit when both skills are ready for use outside the
+  repository and their discovery can be verified in each supported harness.
 
 ## CLI contract
 
-- **`--cwd` and symlinks.** `--cwd` is tilde-expanded, made absolute and cleaned,
-  and the Claude slug follows the main repository's root (measured 2026-10-02:
-  Claude Code keeps auto memory in the repository's slug for a session in a
-  subdirectory or a linked worktree; only transcripts go under the cwd's slug).
-  Symlinks are still left as given, and the default cwd comes from `os.Getwd`,
-  which can return the logical `$PWD` (`/tmp/x`) rather than the physical path
-  (`/private/tmp/x`). Unanswered: which form Claude Code slugs. Check a real slug
-  created from a symlinked directory before choosing to resolve.
-- **Codex relevance ignores the repository root.** Codex targets judge tier and
-  in-view by the literal cwd, so from a linked worktree a `project:<repo>`
-  memory is neither rendered nor swept. Harmless (Codex keeps one store), but it
-  differs from the Claude target, which follows the repository root.
+- **Verify Claude slugs for symlinked working directories.** Engram expands,
+  absolutizes and cleans `--cwd`, and targets the main repository slug
+  for Claude runs from subdirectories or linked worktrees. Normalization
+  leaves symlinks intact, and the default `os.Getwd` can return the logical
+  path. Observe a real Claude session started through a symlink before
+  deciding whether to resolve it.
+- **Use repository identity for Codex project-tier relevance.** In an
+  isolated `sync` preview, a `project:<repo>` note was offered from the main
+  checkout and omitted from a linked worktree with a different path. Codex
+  render selection and stale-note checks both use the literal working
+  directory. Align the project-tier test with the repository root while
+  honoring explicit `applies_to.cwd` constraints.
