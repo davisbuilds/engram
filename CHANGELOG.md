@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.4](https://github.com/davisbuilds/engram/compare/v0.8.3...v0.8.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* resolve Codex project scope across worktrees ([#96](https://github.com/davisbuilds/engram/issues/96)) ([96c537c](https://github.com/davisbuilds/engram/commit/96c537c6577018f7c09e3a7c196f30a7e746affd))
+
 ## [0.8.3](https://github.com/davisbuilds/engram/compare/v0.8.2...v0.8.3) (2026-12-03)
 
 
