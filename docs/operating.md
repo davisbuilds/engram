@@ -166,10 +166,10 @@ Use the actual repository basename in `project:<repo>` and your actual lesson.
 If you haven't installed the command, use the absolute path to `bin/engram`
 instead. `--cwd` selects the session target; it does not infer the authored
 memory's scope or directory filter.
-The explicit directory glob prevents another repository with the same basename
-from receiving the lesson. Linked worktrees have different paths; add their
-globs explicitly when wanted. Codex's project-tier matching uses the literal
-working directory, while Claude follows the main repository's root.
+Codex matches `project:<repo>` against the main Git checkout's directory name,
+including from a linked worktree. The explicit directory glob prevents another
+repository with the same basename from receiving the lesson. Add a glob for
+each linked worktree you want to include.
 
 `remember` and `share` write immediately, without an `--apply` step. To widen a
 lesson intentionally, `share <name> --to global --any-cwd` changes its tier and

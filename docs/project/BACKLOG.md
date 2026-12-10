@@ -36,6 +36,13 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
   the process group. The existing test verifies that helpers stop running
   and treats a zombie as stopped. Check for retained zombies under a
   non-reaping Linux PID 1 before choosing a reaping strategy.
+- **Resolve linked worktrees with a separate Git directory.** In a real Git
+  fixture created with `git init --separate-git-dir` and a common directory
+  named `git-storage`, Codex sync selected a project note from the main
+  checkout and omitted it from a differently named linked worktree. The
+  same preview selected the note from both checkouts with standard `.git`
+  metadata. Done when linked worktrees resolve the main checkout's project
+  identity with either metadata layout.
 
 ## Implicit state machines
 
