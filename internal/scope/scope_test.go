@@ -91,40 +91,40 @@ func TestEmptySegmentNeverMatches(t *testing.T) {
 }
 
 func TestInViewGatesOnRecordedTier(t *testing.T) {
-	if InView("project:alpha", nil, "/w/beta", "codex", "") {
+	if (View{Cwd: "/w/beta", Agent: "codex"}).InView("project:alpha", nil) {
 		t.Error("a project:alpha render is not in view from beta")
 	}
-	if !InView("project:alpha", nil, "/w/alpha/sub", "codex", "") {
+	if !(View{Cwd: "/w/alpha/sub", Agent: "codex"}).InView("project:alpha", nil) {
 		t.Error("a project:alpha render is in view from within alpha")
 	}
-	if !InView("global", nil, "/w/beta", "codex", "") {
+	if !(View{Cwd: "/w/beta", Agent: "codex"}).InView("global", nil) {
 		t.Error("a global render whose canonical is gone is in view anywhere")
 	}
 }
 
 func TestInViewHonorsCanonicalCwdGlobs(t *testing.T) {
 	m := mem("pinned", "global", schema.AppliesTo{Cwd: []string{"/w/alpha/**"}})
-	if InView("global", m, "/w/beta", "codex", "") {
+	if (View{Cwd: "/w/beta", Agent: "codex"}).InView("global", m) {
 		t.Error("a render whose canonical is pinned to alpha is not in view from beta")
 	}
-	if !InView("global", m, "/w/alpha/sub", "codex", "") {
+	if !(View{Cwd: "/w/alpha/sub", Agent: "codex"}).InView("global", m) {
 		t.Error("a render whose canonical is pinned to alpha is in view from alpha")
 	}
 }
 
 func TestInViewHonorsCanonicalAgentAndHostAxes(t *testing.T) {
 	forClaude := mem("for-claude", "global", schema.AppliesTo{Agents: []string{"claude"}})
-	if InView("global", forClaude, "/w", "codex", "") {
+	if (View{Cwd: "/w", Agent: "codex"}).InView("global", forClaude) {
 		t.Error("a render whose canonical is for claude only is not in view from a codex session")
 	}
-	if !InView("global", forClaude, "/w", "claude", "") {
+	if !(View{Cwd: "/w", Agent: "claude"}).InView("global", forClaude) {
 		t.Error("a render whose canonical is for claude is in view from a claude session")
 	}
 	onA := mem("on-a", "global", schema.AppliesTo{Hosts: []string{"host-a"}})
-	if InView("global", onA, "/w", "codex", "host-b") {
+	if (View{Cwd: "/w", Agent: "codex", Host: "host-b"}).InView("global", onA) {
 		t.Error("a render whose canonical is pinned to host-a is not in view from host-b")
 	}
-	if !InView("global", onA, "/w", "codex", "host-a") {
+	if !(View{Cwd: "/w", Agent: "codex", Host: "host-a"}).InView("global", onA) {
 		t.Error("a render whose canonical is pinned to host-a is in view from host-a")
 	}
 }
@@ -135,10 +135,10 @@ func TestInViewHonorsCanonicalAgentAndHostAxes(t *testing.T) {
 // beta must leave it alone rather than remove it as stale.
 func TestInViewHonorsCanonicalTier(t *testing.T) {
 	m := mem("narrowed", "project:alpha", schema.AppliesTo{})
-	if InView("global", m, "/w/beta", "codex", "") {
+	if (View{Cwd: "/w/beta", Agent: "codex"}).InView("global", m) {
 		t.Error("a global-recorded render whose canonical is now project:alpha is not in view from beta")
 	}
-	if !InView("global", m, "/w/alpha/sub", "codex", "") {
+	if !(View{Cwd: "/w/alpha/sub", Agent: "codex"}).InView("global", m) {
 		t.Error("a global-recorded render whose canonical is now project:alpha is in view from alpha")
 	}
 }

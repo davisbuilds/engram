@@ -240,10 +240,11 @@ func (s *session) targetsFor(v canonView, only string) ([]sync.Target, []string)
 		warns = append(warns, s.skippedNote(config.HarnessClaude))
 	}
 	if h := s.cfg.Harnesses[config.HarnessCodex]; h.Enabled() && (only == "" || only == config.HarnessCodex) {
-		rel := scope.RelevantFor(mems, s.cwd, s.agentFor("codex"), s.host)
+		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
+		rel := view.RelevantFor(mems)
 		targets = append(targets, sync.CodexTarget{
 			ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
-			InView: codexInView(mems, s.cwd, s.agentFor("codex"), s.host),
+			InView: codexInView(mems, view),
 		})
 		warns = append(warns, harnessWarnings(harness.CheckCodex(h.Home, true))...)
 	} else if only == "" || only == config.HarnessCodex {
@@ -257,13 +258,13 @@ func (s *session) targetsFor(v canonView, only string) ([]sync.Target, []string)
 // so only a note this session can see (its recorded scope, and its canonical
 // memory's cwd, agent and host axes) may be removed as stale; notes other
 // sessions rendered are left for them.
-func codexInView(mems []*schema.CanonicalMemory, cwd, agent, host string) func(name, scope string) bool {
+func codexInView(mems []*schema.CanonicalMemory, view scope.View) func(name, scope string) bool {
 	byName := make(map[string]*schema.CanonicalMemory, len(mems))
 	for _, m := range mems {
 		byName[m.Name] = m
 	}
 	return func(name, renderScope string) bool {
-		return scope.InView(renderScope, byName[name], cwd, agent, host)
+		return view.InView(renderScope, byName[name])
 	}
 }
 

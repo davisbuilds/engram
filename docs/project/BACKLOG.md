@@ -107,9 +107,3 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
   leaves symlinks intact, and the default `os.Getwd` can return the logical
   path. Observe a real Claude session started through a symlink before
   deciding whether to resolve it.
-- **Use repository identity for Codex project-tier relevance.** In an
-  isolated `sync` preview, a `project:<repo>` note was offered from the main
-  checkout and omitted from a linked worktree with a different path. Codex
-  render selection and stale-note checks both use the literal working
-  directory. Align the project-tier test with the repository root while
-  honoring explicit `applies_to.cwd` constraints.
