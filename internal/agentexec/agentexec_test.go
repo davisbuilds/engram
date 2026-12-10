@@ -309,6 +309,52 @@ func TestExecRunnerRefusesUnderGoTest(t *testing.T) {
 	}
 }
 
+func TestRunWithTimeoutReportsCodexTerminalFailure(t *testing.T) {
+	const failed = `{"type":"turn.failed","error":{"message":"provider capacity exceeded"}}`
+	const started = `{"type":"thread.started","thread_id":"synthetic"}` + "\n" + `{"type":"turn.started"}` + "\n"
+	const warning = "stderr diagnostic"
+	cases := []struct {
+		name, stdout, stderr, want string
+	}{
+		{"terminal failure over stderr", started + failed + "\n", warning, "provider capacity exceeded"},
+		{"earlier item then failure", codexItemLine(t, "agent_message", "private proposal") + "\n" + failed, "", "provider capacity exceeded"},
+		{"large previous item", codexItemLine(t, "agent_message", strings.Repeat("x", 80*1024)) + "\n" + failed, "", "provider capacity exceeded"},
+		{"standalone error", `{"type":"error","message":"transient" }`, warning, warning},
+		{"embedded failure", codexItemLine(t, "agent_message", failed), warning, warning},
+		{"nonterminal failure", failed + "\n" + `{"type":"turn.completed"}`, warning, warning},
+		{"malformed failure", `{"type":"turn.failed","error":`, warning, warning},
+		{"empty message", `{"type":"turn.failed","error":{"message":"  "}}`, "", "exit status 17"},
+		{"oversized event", `{"type":"turn.failed","error":{"message":"` + strings.Repeat("x", 80*1024) + `"}}`, warning, warning},
+		{"control characters", `{"type":"turn.failed","error":{"message":" service\n\u001b[31m unavailable\u202e "}}`, "", "service [31m unavailable"},
+		{"long message", `{"type":"turn.failed","error":{"message":"` + strings.Repeat("é", 400) + `"}}`, "", strings.Repeat("é", 254) + "…"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inv := CodexInvocation("synthetic corpus", Options{})
+			inv.Argv = []string{"sh", "-c", `printf '%s' "$1"; printf '%s' "$2" >&2; exit 17`, "sh", tc.stdout, tc.stderr}
+			out, err := runWithTimeout(inv, 0)
+			if err == nil || err.Error() != "sh failed: "+tc.want {
+				t.Fatalf("failure = %v, want %q", err, tc.want)
+			}
+			if string(out) != tc.stdout {
+				t.Fatal("runner did not preserve subprocess stdout")
+			}
+		})
+	}
+}
+
+func TestRunWithTimeoutDoesNotReplaceTimeoutWithCodexMessage(t *testing.T) {
+	inv := CodexInvocation("synthetic corpus", Options{})
+	inv.Argv = []string{"sh", "-c", `printf '%s\n' '{"type":"turn.failed","error":{"message":"earlier error"}}'; sleep 30`}
+	out, err := runWithTimeout(inv, 300*time.Millisecond)
+	if !strings.Contains(string(out), "earlier error") {
+		t.Fatalf("failed to exercise timeout after a failure event: %q", out)
+	}
+	if err == nil || !strings.Contains(err.Error(), "timed out") || strings.Contains(err.Error(), "earlier error") {
+		t.Fatalf("failure = %v, want timeout", err)
+	}
+}
+
 // A stalled agent is killed at the deadline together with any process it
 // started, and the error says it timed out.
 func TestRunWithTimeoutKillsTheProcessGroup(t *testing.T) {

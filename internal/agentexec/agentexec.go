@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Options carries the model and reasoning-effort knobs for a headless run. Both
@@ -55,8 +57,9 @@ func CodexArgv(prompt string) []string {
 // corpus, and the OS caps an argument list (about 1 MB on macOS, one argument at
 // 128 KB on Linux), so a large store would fail at exec.
 type Invocation struct {
-	Argv  []string
-	Stdin string
+	Argv       []string
+	Stdin      string
+	codexJSONL bool
 }
 
 // ClaudeInvocation builds a headless `claude -p` run for curate: JSON output,
@@ -106,7 +109,7 @@ func CodexInvocation(prompt string, opts Options) Invocation {
 	if opts.Effort != "" {
 		argv = append(argv, "-c", "model_reasoning_effort="+opts.Effort)
 	}
-	return Invocation{Argv: append(argv, "--", "-"), Stdin: prompt}
+	return Invocation{Argv: append(argv, "--", "-"), Stdin: prompt, codexJSONL: true}
 }
 
 // Runner executes an Invocation and returns the process's stdout. It is injected
@@ -114,7 +117,7 @@ func CodexInvocation(prompt string, opts Options) Invocation {
 type Runner func(inv Invocation) ([]byte, error)
 
 // ExecRunner is the production Runner with no deadline: it runs inv as a
-// subprocess and returns stdout, folding stderr into the error on failure. Under
+// subprocess and returns stdout and a diagnostic error on failure. Under
 // go test it refuses to run anything, so a test that reaches it cannot launch a
 // real, possibly billed, agent; tests inject a Runner instead.
 func ExecRunner(inv Invocation) ([]byte, error) {
@@ -162,13 +165,58 @@ func runWithTimeout(inv Invocation, d time.Duration) ([]byte, error) {
 		if ctx.Err() != nil {
 			return out.Bytes(), fmt.Errorf("%s timed out after %v and was killed", argv[0], d)
 		}
-		msg := strings.TrimSpace(errBuf.String())
+		var msg string
+		if inv.codexJSONL && cmd.ProcessState != nil && cmd.ProcessState.ExitCode() > 0 {
+			msg = codexFailureMessage(out.Bytes())
+		}
+		if msg == "" {
+			msg = strings.TrimSpace(errBuf.String())
+		}
 		if msg == "" {
 			msg = err.Error()
 		}
 		return out.Bytes(), fmt.Errorf("%s failed: %s", argv[0], msg)
 	}
 	return out.Bytes(), nil
+}
+
+func codexFailureMessage(stdout []byte) string {
+	const tailLimit = 64 * 1024
+	const messageLimit = 512
+	if len(stdout) > tailLimit {
+		_, stdout, _ = bytes.Cut(stdout[len(stdout)-tailLimit:], []byte("\n"))
+	}
+	tail := bytes.TrimSpace(stdout)
+	last := tail[bytes.LastIndexByte(tail, '\n')+1:]
+	var event struct {
+		Type  string `json:"type"`
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(last, &event) != nil || event.Type != "turn.failed" {
+		return ""
+	}
+	message := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			return -1
+		default:
+			return r
+		}
+	}, event.Error.Message)
+	message = strings.Join(strings.Fields(message), " ")
+	const ellipsis = "…"
+	if len(message) > messageLimit {
+		end := messageLimit - len(ellipsis)
+		for !utf8.RuneStart(message[end]) {
+			end--
+		}
+		message = message[:end] + ellipsis
+	}
+	return message
 }
 
 // claudeResult is the shape of `claude -p --output-format json` stdout: a single

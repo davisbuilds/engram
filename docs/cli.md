@@ -901,9 +901,12 @@ not harness support, readiness, installation elsewhere or consumption.
   `--harness` picks which agent runs (default `claude-code`). An agent run is
   bounded by `--timeout <duration>` (else `curate.timeout` in config, else
   `20m`; `0` means no deadline): on expiry engram kills the agent and every
-  process it started and reports `agent_run` (exit `1`); an invalid duration is
-  `invalid_timeout` (exit `2`). The trust boundary is that a model *proposes*
-  and engram is the sole *mutator*.
+  process it started and reports `agent_run` (exit `1`). An invalid duration is
+  `invalid_timeout` (exit `2`). When Codex exits nonzero with a usable final
+  `turn.failed` event, `agent_run` includes its bounded, single-line message.
+  Otherwise the runner reports stderr or the process error. A failed run
+  applies no proposal. The trust boundary is that a model *proposes* and engram
+  is the sole *mutator*.
 - **`hook print`** — emits the JSON snippet wiring `engram sync --apply --quiet`
   to Claude Code SessionStart/Stop. Codex capture is agent-wrapped (documented).
   A hooked sync that runs while a canonical writer holds the lock is refused

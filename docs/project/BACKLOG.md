@@ -25,13 +25,6 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
 
 ## Correctness / robustness
 
-- **Preserve structured Codex curation failures.** Codex documents
-  [failure events in JSONL](https://learn.chatgpt.com/docs/non-interactive-mode#make-output-machine-readable).
-  In [Codex v0.175.0](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/exec/src/lib.rs#L1561-L1656),
-  a failed primary turn takes a nonzero exit path. Engram reports stderr or
-  the exit status as `agent_run` and leaves the structured stdout unused.
-  Qualify a failed run against the supported CLI, then surface the terminal
-  failure message when present and keep the stderr and exit-status fallbacks.
 - **Check reaping after curation times out.** The timeout sends `SIGKILL` to
   the process group. The existing test verifies that helpers stop running
   and treats a zombie as stopped. Check for retained zombies under a
