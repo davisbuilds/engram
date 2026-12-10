@@ -257,9 +257,10 @@ func (h *harnessInventory) finish(mems []*schema.CanonicalMemory, s *session, ca
 		sort.Strings(rendered)
 		h.Memories = append(h.Memories, inventoryMemory{name, native, rendered})
 	}
+	views := h.views(s)
 	for _, m := range mems {
 		if !names[m.Name] {
-			h.CanonicalAbsent = append(h.CanonicalAbsent, inventoryAbsence{m.Name, h.absenceReason(m, s, canonicalComplete)})
+			h.CanonicalAbsent = append(h.CanonicalAbsent, inventoryAbsence{m.Name, h.absenceReason(m, s, canonicalComplete, views)})
 		}
 	}
 	sort.Slice(h.CanonicalAbsent, func(i, j int) bool { return h.CanonicalAbsent[i].Name < h.CanonicalAbsent[j].Name })
@@ -282,9 +283,21 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
+func (h *harnessInventory) views(s *session) []scope.View {
+	views := make([]scope.View, 0, len(h.ScopeCwds))
+	for _, cwd := range h.ScopeCwds {
+		if h.Harness == config.HarnessCodex {
+			views = append(views, scope.RepositoryView(cwd, s.agentFor("codex"), s.host))
+		} else {
+			views = append(views, scope.View{Cwd: cwd, Agent: s.agentFor("claude"), Host: s.host})
+		}
+	}
+	return views
+}
+
 // Reasons describe the writer's reconcile policy, not plain sync, and only the
 // reported scope contexts. They never assert that a harness consumed a render.
-func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, canonicalComplete bool) string {
+func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, canonicalComplete bool, views []scope.View) string {
 	if !h.Complete || !canonicalComplete {
 		return "unknown_incomplete_scan"
 	}
@@ -295,20 +308,16 @@ func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, 
 		return "source_suppressed"
 	}
 	suppressed := false
-	agent := "codex"
-	if h.Harness == config.HarnessClaude {
-		agent = "claude"
-	}
-	for _, cwd := range h.ScopeCwds {
-		if len(scope.RelevantFor([]*schema.CanonicalMemory{m}, cwd, s.agentFor(agent), s.host)) == 0 {
+	for _, view := range views {
+		if !view.Matches(m) {
 			continue
 		}
 		if h.Harness == config.HarnessClaude {
 			cfg := s.cfg.Harnesses[config.HarnessClaude]
-			if cfg.SharesIndex() && scope.IsShared(m, s.agentFor(agent), s.host) {
+			if cfg.SharesIndex() && scope.IsShared(m, view.Agent, view.Host) {
 				return "missing_render"
 			}
-			if len(excludeSourceSlug([]*schema.CanonicalMemory{m}, filepath.Base(filepath.Dir(claudeMemoryDir(cfg.Home, cwd))))) == 0 {
+			if len(excludeSourceSlug([]*schema.CanonicalMemory{m}, filepath.Base(filepath.Dir(claudeMemoryDir(cfg.Home, view.Cwd))))) == 0 {
 				suppressed = true
 				continue
 			}

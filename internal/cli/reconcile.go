@@ -408,10 +408,11 @@ func (s *session) enricherTargets(mems []*schema.CanonicalMemory, keepStale bool
 		warns = append(warns, s.skippedNote(config.HarnessClaude))
 	}
 	if h := s.cfg.Harnesses[config.HarnessCodex]; h.Enabled() {
-		rel := excludeOrigin(scope.RelevantFor(mems, s.cwd, s.agentFor("codex"), s.host), config.HarnessCodex)
+		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
+		rel := excludeOrigin(view.RelevantFor(mems), config.HarnessCodex)
 		targets = append(targets, sync.CodexTarget{
 			ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
-			InView: codexInView(mems, s.cwd, s.agentFor("codex"), s.host),
+			InView: codexInView(mems, view),
 		})
 		warns = append(warns, harnessWarnings(harness.CheckCodex(h.Home, true))...)
 	} else {

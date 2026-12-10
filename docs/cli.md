@@ -268,11 +268,13 @@ not harness support, readiness, installation elsewhere or consumption.
   be incomplete: the canonical root is missing, or any canonical file fails to
   parse or validate, or two files claim one name (every copy of that name is
   withheld). A render whose canonical merely failed to load is kept until it
-  loads again. Codex keeps one notes directory for every cwd, so a Codex note is
-  `STALE` only when it is in view from the current cwd: the scope tier its marker
-  records is visible here and, while its canonical memory exists, that memory's
-  current scope tier and `applies_to` axes (cwd globs, agents, hosts) admit this
-  session. The current tier matters because a marker records the tier at render
+  loads again. Codex matches `project:<repo>` against the main Git checkout's
+  directory name, including from a linked worktree or subdirectory. Outside
+  Git repositories, Codex matches a directory segment of the cwd. Explicit
+  `applies_to.cwd` globs always match the session cwd. Codex keeps one notes
+  directory for every cwd, so a Codex note is `STALE` only when its recorded
+  tier is visible in this session and, while its canonical memory exists,
+  that memory's current tier and `applies_to` axes also admit the session. The current tier matters because a marker records the tier at render
   time: a memory narrowed from `global` to `project:<repo>` keeps a `global`
   note until that project's run updates it, and runs elsewhere leave it alone
   rather than remove it. A note another project's run rendered is

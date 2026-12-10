@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/davisbuilds/engram/internal/gitroot"
 	"github.com/davisbuilds/engram/internal/schema"
 )
 
@@ -16,26 +17,51 @@ import (
 // current hostname is unmapped). A memory passes only when every axis it
 // constrains matches; an unconstrained axis matches anything.
 func RelevantFor(mems []*schema.CanonicalMemory, cwd, agent, host string) []*schema.CanonicalMemory {
+	return View{Cwd: cwd, Agent: agent, Host: host}.RelevantFor(mems)
+}
+
+type View struct {
+	Cwd   string
+	Agent string
+	Host  string
+	repo  string
+}
+
+func RepositoryView(cwd, agent, host string) View {
+	view := View{Cwd: cwd, Agent: agent, Host: host}
+	if root, ok := gitroot.Main(cwd); ok {
+		view.repo = filepath.Base(root)
+	}
+	return view
+}
+
+func (v View) RelevantFor(mems []*schema.CanonicalMemory) []*schema.CanonicalMemory {
 	var out []*schema.CanonicalMemory
 	for _, m := range mems {
-		if tierMatch(m.Scope, cwd) &&
-			cwdMatch(m.AppliesTo.Cwd, cwd) &&
-			listMatch(m.AppliesTo.Agents, agent) &&
-			hostMatch(m.AppliesTo.Hosts, host) {
+		if v.Matches(m) {
 			out = append(out, m)
 		}
 	}
 	return out
 }
 
-// tierMatch gates by scope tier: global is always in-tier; project:<repo> is
-// in-tier only when the cwd lies within a directory named <repo>.
-func tierMatch(scope, cwd string) bool {
+func (v View) Matches(m *schema.CanonicalMemory) bool {
+	return v.tierMatch(m.Scope) &&
+		cwdMatch(m.AppliesTo.Cwd, v.Cwd) &&
+		listMatch(m.AppliesTo.Agents, v.Agent) &&
+		hostMatch(m.AppliesTo.Hosts, v.Host)
+}
+
+func (v View) tierMatch(scope string) bool {
 	switch {
 	case scope == "global":
 		return true
 	case strings.HasPrefix(scope, "project:"):
-		return pathHasSegment(cwd, scope[len("project:"):])
+		repo := scope[len("project:"):]
+		if v.repo != "" {
+			return repo == v.repo
+		}
+		return pathHasSegment(v.Cwd, repo)
 	default:
 		return false
 	}
@@ -123,12 +149,8 @@ func globMatch(glob, cwd string) bool {
 // re-tiered to a project only that project's runs may remove or update it. m is
 // the render's canonical memory, nil once it no longer exists; the recorded
 // scope alone then decides.
-func InView(renderScope string, m *schema.CanonicalMemory, cwd, agent, host string) bool {
-	return tierMatch(renderScope, cwd) && (m == nil ||
-		tierMatch(m.Scope, cwd) &&
-			cwdMatch(m.AppliesTo.Cwd, cwd) &&
-			listMatch(m.AppliesTo.Agents, agent) &&
-			hostMatch(m.AppliesTo.Hosts, host))
+func (v View) InView(renderScope string, m *schema.CanonicalMemory) bool {
+	return v.tierMatch(renderScope) && (m == nil || v.Matches(m))
 }
 
 // IsShared reports whether m belongs in the one index every Claude project
