@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.5](https://github.com/davisbuilds/engram/compare/v0.8.4...v0.8.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **build:** require Go 1.27.5 for the JSON security fix ([#102](https://github.com/davisbuilds/engram/issues/102)) ([05126de](https://github.com/davisbuilds/engram/commit/05126de243051ee94daf8483eeba54186086e354))
+* resolve configured separate Git worktrees ([#101](https://github.com/davisbuilds/engram/issues/101)) ([cc8342b](https://github.com/davisbuilds/engram/commit/cc8342b37a8d8fa83b8f4c6e47d2a272d9f1dfc0))
+* surface terminal Codex curation failures ([#99](https://github.com/davisbuilds/engram/issues/99)) ([705ebfe](https://github.com/davisbuilds/engram/commit/705ebfe2f375a64a112bbea4a64a4ce56ead6a90))
+
 ## [0.8.4](https://github.com/davisbuilds/engram/compare/v0.8.3...v0.8.4) (2026-12-10)
 
 
