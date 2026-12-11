@@ -2,8 +2,10 @@ package gitroot
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, content string) {
@@ -62,4 +64,74 @@ func TestMainRelativeWorktreeGitdir(t *testing.T) {
 	if got, ok := Main(filepath.Join(root, "wt")); !ok || got != filepath.Join(root, "main") {
 		t.Errorf("Main = (%q, %v), want the main repo", got, ok)
 	}
+}
+
+func TestMainSeparateGitDir(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := filepath.Join(root, "main checkout")
+	linked := filepath.Join(root, "linked checkout")
+	storage := filepath.Join(root, "git storage")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	check := func(t *testing.T, path, want string) {
+		t.Helper()
+		if got, ok := Main(path); !ok || got != want {
+			t.Errorf("Main(%q) = (%q, %v), want (%q, true)", path, got, ok, want)
+		}
+	}
+	git("-c", "init.templateDir=", "init", "--separate-git-dir", storage, main)
+	git("-C", main, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-m", "Fixture")
+	git("-C", main, "worktree", "add", "--detach", linked)
+
+	t.Run("missing backlink", func(t *testing.T) {
+		check(t, linked, linked)
+		check(t, main, main)
+	})
+	git("-C", main, "config", "extensions.worktreeConfig", "true")
+	unrelated := filepath.Join(root, "other checkout")
+	git("-c", "init.templateDir=", "init", unrelated)
+	t.Run("wrong backlink", func(t *testing.T) {
+		git("-C", main, "config", "--worktree", "core.worktree", unrelated)
+		check(t, linked, linked)
+	})
+	git("-C", main, "config", "--worktree", "core.worktree", main)
+	t.Run("configured primary checkout", func(t *testing.T) {
+		check(t, linked, main)
+		check(t, main, main)
+	})
+	t.Run("ignores invoking Git environment", func(t *testing.T) {
+		t.Setenv("GIT_DIR", filepath.Join(unrelated, ".git"))
+		t.Setenv("GIT_COMMON_DIR", filepath.Join(unrelated, ".git"))
+		t.Setenv("GIT_WORK_TREE", unrelated)
+		t.Setenv("GIT_CONFIG_COUNT", "1")
+		t.Setenv("GIT_CONFIG_KEY_0", "core.worktree")
+		t.Setenv("GIT_CONFIG_VALUE_0", unrelated)
+		check(t, linked, main)
+	})
+	t.Run("Git unavailable", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		check(t, linked, linked)
+	})
+	t.Run("Git timeout", func(t *testing.T) {
+		path := t.TempDir()
+		git := filepath.Join(path, "git")
+		write(t, git, "#!/bin/sh\nexec /bin/sleep 10\n")
+		if err := os.Chmod(git, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", path)
+		start := time.Now()
+		check(t, linked, linked)
+		if elapsed := time.Since(start); elapsed >= 8*time.Second {
+			t.Errorf("Main waited %v for Git to return", elapsed)
+		}
+	})
 }
