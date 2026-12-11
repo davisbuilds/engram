@@ -15,10 +15,7 @@ import (
 )
 
 // Main returns the root of the main repository containing path, and whether
-// path is inside a repository at all. It walks up to the nearest .git: a
-// directory marks a repository root. A linked worktree's gitdir and commondir
-// identify the main repository when Git metadata supplies its path. Otherwise
-// a .git file marks its own root, including for submodules.
+// path is inside a repository at all.
 func Main(path string) (string, bool) {
 	d := filepath.Clean(path)
 	for {
@@ -40,9 +37,6 @@ func Main(path string) (string, bool) {
 	}
 }
 
-// worktreeMain resolves a linked worktree's .git file to its main repository:
-// the file names the worktree's gitdir, whose commondir locates the shared
-// metadata for the main repository.
 func worktreeMain(dir, dotgit string) (string, bool) {
 	gitdir, ok := readGitdir(dir, dotgit)
 	if !ok {
