@@ -168,6 +168,14 @@ Verb-first throughout (matches the authoring vocabulary: *remember*, *share*,
 | `-h, --help` | help, anywhere in argv; the command is never run |
 | `--version` | print version |
 
+For linked worktrees, Engram treats the parent of a shared `.git` directory as
+the primary checkout. When the shared directory has another name, project
+scope and the Claude render slug follow the primary checkout when Git is
+available and its [`core.worktree`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-coreworktree)
+points to a checkout whose `.git` file points back to the shared directory.
+Engram otherwise uses the linked checkout's own root. Git's default
+`git init --separate-git-dir` layout does not record this primary checkout path.
+
 Arguments are strict. An unknown flag (including a misspelled or extended one,
 such as `--cdw` or `--harnessX`), a value flag given no value or followed by
 another flag, and a positional a command does not take are all usage errors
@@ -268,9 +276,9 @@ not harness support, readiness, installation elsewhere or consumption.
   be incomplete: the canonical root is missing, or any canonical file fails to
   parse or validate, or two files claim one name (every copy of that name is
   withheld). A render whose canonical merely failed to load is kept until it
-  loads again. Codex matches `project:<repo>` against the main Git checkout's
-  directory name, including from a linked worktree or subdirectory. Outside
-  Git repositories, Codex matches a directory segment of the cwd. Explicit
+  loads again. Codex matches `project:<repo>` against the Git checkout's
+  directory name, following the repository root rules under [global flags](#global-flags).
+  Outside Git repositories, Codex matches a directory segment of the cwd. Explicit
   `applies_to.cwd` globs always match the session cwd. Codex keeps one notes
   directory for every cwd, so a Codex note is `STALE` only when its recorded
   tier is visible in this session and, while its canonical memory exists,

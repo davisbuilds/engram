@@ -120,8 +120,20 @@ func TestPartialHarnessConfigLeavesTheUnlistedHarnessAlone(t *testing.T) {
 }
 
 func TestCodexProjectNotesFollowLinkedWorktree(t *testing.T) {
-	for _, cmd := range []string{"sync", "reconcile"} {
-		t.Run(cmd, func(t *testing.T) {
+	for _, test := range []struct {
+		cmd      string
+		separate bool
+	}{
+		{cmd: "sync"},
+		{cmd: "reconcile"},
+		{cmd: "sync", separate: true},
+		{cmd: "reconcile", separate: true},
+	} {
+		name := test.cmd
+		if test.separate {
+			name += "/separate-git-dir"
+		}
+		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			repo := filepath.Join(dir, "alpha")
 			worktree := filepath.Join(dir, "alternate")
@@ -134,7 +146,13 @@ func TestCodexProjectNotesFollowLinkedWorktree(t *testing.T) {
 					t.Fatalf("git %v: %v\n%s", args, err, out)
 				}
 			}
-			git("-c", "init.templateDir=", "init", repo)
+			if test.separate {
+				git("-c", "init.templateDir=", "init", "--separate-git-dir", filepath.Join(dir, "git-storage"), repo)
+				git("-C", repo, "config", "extensions.worktreeConfig", "true")
+				git("-C", repo, "config", "--worktree", "core.worktree", "../alpha")
+			} else {
+				git("-c", "init.templateDir=", "init", repo)
+			}
 			git("-C", repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-m", "Fixture")
 			git("-C", repo, "worktree", "add", "--detach", worktree)
 			git("-c", "init.templateDir=", "init", other)
@@ -155,8 +173,8 @@ func TestCodexProjectNotesFollowLinkedWorktree(t *testing.T) {
 			note("worktree-only", "applies_to:\n  cwd: ["+worktree+"/**]\n")
 			run := func(cwd string) {
 				t.Helper()
-				if code, env := runEnvelope(t, cmd, "--apply", "--config", cfg, "--cwd", cwd); code != exitOK {
-					t.Fatalf("%s from %s: %v", cmd, cwd, env)
+				if code, env := runEnvelope(t, test.cmd, "--apply", "--config", cfg, "--cwd", cwd); code != exitOK {
+					t.Fatalf("%s from %s: %v", test.cmd, cwd, env)
 				}
 			}
 			run(repo)
