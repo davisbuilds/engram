@@ -46,10 +46,9 @@ Readiness has limits:
   into each project's memory directory when you sync from that project.
 - **Codex:** Engram inspects the configured home's `config.toml` for
   `memories = true` or `false`. `false` reports `ready: false`; an unknown setting
-  can still report `ready: true` **with a warning**. This lightweight check does
-  not verify your Codex version's support for extension notes or that its
-  consolidator has run. Sync can succeed while the notes remain unused. Check
-  the installed harness's memory support and verify a note is actually consumed.
+  can still report `ready: true` **with a warning**. A v2-only store holds the
+  v1 render route and reports `ready: false`. These static checks leave
+  consolidation and note consumption unverified.
 
 `config` can exit `0` even with `ok: false`; inspect the payload and warnings.
 Engram never changes the harness's settings for you.
@@ -188,14 +187,38 @@ by their harness; canonical is Engram's authority for its marked renders.
 | `<claude home>/projects/<slug>/memory/` | Native Claude imports and project-specific Engram renders |
 | `<claude home>/engram/memory/` | Shared global renders and their `MEMORY.md` index |
 | `<claude home>/rules/engram-memory.md` | Engram-owned rule importing the shared index |
-| `<codex home>/memories/MEMORY.md` | Codex consolidated memory read by import |
-| `<codex home>/memories/extensions/engram/` | Engram's `INSTRUCTIONS.md` and marked `notes/` for Codex consolidation |
+| `<codex home>/memories/MEMORY.md` | Codex v1 consolidated Task Groups read by import |
+| `<codex home>/memories/extensions/engram/` | Engram's `instructions.md` and marked `notes/` for v1 consolidation |
+| `<codex home>/memories_v2/` | Codex-managed v2 store, reported in inventory |
 
 Correct canonical rather than editing Codex's generated notes. Claude shared
 renders also support an explicit reverse import (`import claude-code --shared`)
 on the writer; [the CLI reference](cli.md) covers its conflict rules.
 Forgetting a memory removes canonical and marked renders, not native originals
 or text Codex has already folded into its own consolidated memory.
+
+### Codex memory versions
+
+[Codex's storage docs](https://learn.chatgpt.com/docs/customization/memories#local-memory-storage)
+describe v2 on fresh CLI profiles and dual stores during migration. Codex v2
+writes a retrieval index called `memory_summary.md` over per-thread rollout
+summaries and extension inputs. Engram imports v1 consolidated Task Groups.
+It leaves v2 artifacts to Codex and reports their presence as a coverage limit.
+On a dual-store home, v1 comparisons and candidates remain usable. Engram
+leaves possible cross-version overlap unassessed and skips Codex orphan
+detection.
+
+Consolidation searches below the selected version's own `extensions/`
+directory. [Codex 0.177.4's consolidation code](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/memories/write/src/prompts.rs)
+and isolated requests captured from that CLI showed the v1 and v2 extension
+paths in their respective consolidation prompts. Creating even an empty
+`memories/` directory beside `memories_v2/` switched the default from v2 to v1
+in that probe. When v2 exists and the v1 directory is absent, Engram reports the
+Codex render as held, returns exit 1 for the render operation, and marks Codex
+readiness false. For dual stores it targets the existing v1 route, which a profile
+consolidating v2 alone will bypass. The captured prompts establish where Codex
+looks for extensions. End-to-end consumption of an Engram note in v2 remains
+unverified.
 
 ## Updates and automation
 

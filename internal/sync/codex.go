@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/render"
 	"github.com/davisbuilds/engram/internal/schema"
@@ -20,6 +21,7 @@ const instructionsFile = "instructions.md"
 // render into it. Notes are keyed by their marker's canonical name, not by
 // filename, because each note's filename embeds the creation timestamp.
 type CodexTarget struct {
+	CodexHome    string
 	ExtensionDir string
 	Desired      []*schema.CanonicalMemory
 	// Names limits delivery without treating unselected renders as stale.
@@ -58,6 +60,9 @@ type codexNote struct {
 func (t CodexTarget) Plan() ([]Action, error) {
 	if !hasSelectedMemory(t.Names, t.Desired) {
 		return nil, nil
+	}
+	if err := t.checkRenderRoute(); err != nil {
+		return nil, err
 	}
 	if t.Names != nil {
 		cur, err := os.ReadFile(t.instructionsPath())
@@ -134,6 +139,9 @@ func (t CodexTarget) Apply() (Result, error) {
 	if !hasSelectedMemory(t.Names, t.Desired) {
 		return Result{}, nil
 	}
+	if err := t.checkRenderRoute(); err != nil {
+		return Result{}, err
+	}
 	unlock, err := acquireLock(t.ExtensionDir)
 	if err != nil {
 		return Result{}, err
@@ -204,6 +212,13 @@ func (t CodexTarget) now() time.Time {
 		return t.Now()
 	}
 	return time.Now()
+}
+
+func (t CodexTarget) checkRenderRoute() error {
+	if t.CodexHome == "" {
+		return nil
+	}
+	return harness.CheckCodexV1Render(t.CodexHome)
 }
 
 func (t CodexTarget) newNotePath(name string, now time.Time) string {

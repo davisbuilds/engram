@@ -90,7 +90,7 @@ func cmdReconcile(e *env, name string, _ []string) int {
 	}
 	var orphanNext []NextStep
 	for i, imp := range imports {
-		orphans, owarn := findOrphans(canonical.mems, imp.harness, imp.result)
+		orphans, owarn := findOrphans(canonical.mems, imp.harness, imp.result, imp.coverageWarning)
 		importEntries[i]["orphaned"] = orphans
 		if owarn != "" {
 			warns = append(warns, owarn)
@@ -354,8 +354,9 @@ func outcomeEntry(name string, outcome store.Outcome, stored, cand *schema.Canon
 
 // importGather is one harness's read-only import result, before any canonical write.
 type importGather struct {
-	harness string
-	result  importer.Result
+	harness         string
+	result          importer.Result
+	coverageWarning string
 }
 
 // gatherImports imports every enabled harness's native memory into (in-memory)
@@ -378,7 +379,7 @@ func (s *session) gatherImports() ([]importGather, []string, *RespError) {
 		if err != nil {
 			return nil, warns, &RespError{Code: "import", Message: err.Error()}
 		}
-		out = append(out, importGather{harness: config.HarnessCodex, result: res})
+		out = append(out, importGather{harness: config.HarnessCodex, result: res, coverageWarning: harness.InspectCodexV2(h.Home).CoverageWarning()})
 	} else {
 		warns = append(warns, s.skippedNote(config.HarnessCodex))
 	}
@@ -387,8 +388,8 @@ func (s *session) gatherImports() ([]importGather, []string, *RespError) {
 
 // enricherTargets builds a render target per enabled harness whose desired set
 // leaves out the memories whose native originals that target already holds, so
-// reconcile propagates lessons without echoing one back onto its source. Codex
-// keeps one store, so every Codex-imported memory is left out of Codex. Claude
+// reconcile propagates lessons without echoing one back onto its source. The
+// Codex destination excludes all Codex imports across profiles. Claude
 // keeps one store per project slug, so a Claude-imported memory is left out of
 // only the slug it came from: it still reaches the shared target and other
 // projects' slugs. (Plain `sync` renders everything; the origin filter is a
@@ -411,7 +412,7 @@ func (s *session) enricherTargets(mems []*schema.CanonicalMemory, keepStale bool
 		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
 		rel := excludeOrigin(view.RelevantFor(mems), config.HarnessCodex)
 		targets = append(targets, sync.CodexTarget{
-			ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
+			CodexHome: h.Home, ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
 			InView: codexInView(mems, view),
 		})
 		warns = append(warns, harnessWarnings(harness.CheckCodex(h.Home, true))...)

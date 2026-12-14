@@ -59,13 +59,17 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
   The importer already reports collisions when multiple titles normalize to
   the same name. Deferred on 2026-11-25. Revisit when a shorter naming signal
   can preserve distinctions between titles and existing canonical identities.
-- **Qualify Codex v2 memory storage.** Engram's native reads target
-  `memories/MEMORY.md`, and its owned extension lives under
-  `memories/extensions/engram`. The [Codex memory docs](https://learn.chatgpt.com/docs/customization/memories#local-memory-storage)
-  describe `memories_v2` for fresh profiles and a dual-write transition
-  (checked 2026-12-09). Verify native import, diff and inventory on v1,
-  v2-only and dual-store profiles, including duplicate lessons. Separately
-  verify where Codex discovers Engram's extension before changing its path.
+- **Qualify Engram note consumption in Codex v2.** The
+  [storage and delivery notes](../operating.md#codex-memory-versions) record
+  the per-version extension lookup and the default-selection effect of creating
+  a v1 root. Before adding a v2 writer, exercise consolidation of a marked
+  Engram note, its update and retirement, and delivery on dual-store profiles
+  without changing the active version or duplicating existing renders.
+- **Choose a v2 reverse-sync unit.** Codex v2 exposes a retrieval index and
+  per-thread evidence. Add reverse sync when there is a stable reusable lesson
+  identity and a way to distinguish native content and Engram echoes across
+  versions. Use an explicit adoption decision for any mapping from v1 Task
+  Groups to v2 evidence.
 
 ## Modelling
 

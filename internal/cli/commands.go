@@ -243,7 +243,7 @@ func (s *session) targetsFor(v canonView, only string) ([]sync.Target, []string)
 		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
 		rel := view.RelevantFor(mems)
 		targets = append(targets, sync.CodexTarget{
-			ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
+			CodexHome: h.Home, ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
 			InView: codexInView(mems, view),
 		})
 		warns = append(warns, harnessWarnings(harness.CheckCodex(h.Home, true))...)

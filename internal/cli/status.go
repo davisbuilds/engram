@@ -68,6 +68,7 @@ type harnessInventory struct {
 	Delivery        deliveryEvidence      `json:"delivery"`
 	native          map[string][]string
 	renders         map[string][]string
+	partialNative   bool
 }
 
 func newHarnessInventory(name string, enabled bool, unit string) *harnessInventory {
@@ -170,36 +171,30 @@ func (h *harnessInventory) scanClaude(dir, cwd string) {
 	}
 }
 
-func (h *harnessInventory) scanCodex(home string) {
+func (h *harnessInventory) scanCodex(home string) []string {
 	path := filepath.Join(home, "memories", "MEMORY.md")
 	loc := h.location(path, "codex_consolidated")
-	data, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		loc.State = "missing"
-	case err != nil:
-		loc.State = "error"
+	res, state, err := importer.ScanCodex(path)
+	loc.State, loc.Skipped = state, len(res.Skipped)
+	h.addNative(res, path, true)
+	if err != nil {
 		h.issue(path, err.Error())
-	default:
-		if len(strings.TrimSpace(string(data))) == 0 {
-			loc.State = "empty"
-		}
-		res, rerr := importer.ImportCodex(path)
-		h.addNative(res, path, true)
-		loc.Skipped = len(res.Skipped)
-		if rerr != nil {
-			loc.State = "error"
-			h.issue(path, rerr.Error())
-		}
-		if loc.State != "empty" && len(res.Memories)+len(res.Skipped)+len(res.Dropped) == 0 {
-			loc.State = "error"
-			h.issue(path, "nonempty source has no recognized Task Group sections")
+	}
+	v2 := harness.InspectCodexV2(home)
+	h.location(v2.Path, "codex_v2").State = v2.State
+	var warnings []string
+	if warning := v2.CoverageWarning(); warning != "" {
+		h.partialNative = true
+		if v2.Err != nil || state != "present" {
+			h.issue(v2.Path, warning)
+		} else {
+			warnings = append(warnings, warning)
 		}
 	}
 	loc = h.location(filepath.Join(codexExtDir(home), "notes"), "codex_notes")
 	entries, ok := h.readDir(loc)
 	if !ok {
-		return
+		return warnings
 	}
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
@@ -225,6 +220,7 @@ func (h *harnessInventory) scanCodex(home string) {
 		}
 		h.renders[name] = append(h.renders[name], path)
 	}
+	return warnings
 }
 
 func (h *harnessInventory) finish(mems []*schema.CanonicalMemory, s *session, canonicalComplete bool) {
@@ -298,7 +294,7 @@ func (h *harnessInventory) views(s *session) []scope.View {
 // Reasons describe the writer's reconcile policy, not plain sync, and only the
 // reported scope contexts. They never assert that a harness consumed a render.
 func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, canonicalComplete bool, views []scope.View) string {
-	if !h.Complete || !canonicalComplete {
+	if !h.Complete || !canonicalComplete || h.partialNative {
 		return "unknown_incomplete_scan"
 	}
 	if !h.Enabled {
@@ -416,7 +412,7 @@ func cmdStatus(e *env, name string, args []string) int {
 	}
 	claude.scanClaude(filepath.Join(ch.Home, "engram", "memory"), s.claudeRoot)
 	claude.claudeSharedRoute(ch.Home)
-	codex.scanCodex(co.Home)
+	warnings := codex.scanCodex(co.Home)
 	codex.codexRoute(co.Home)
 	claude.finish(mems, s, canonicalComplete)
 	codex.finish(mems, s, canonicalComplete)
@@ -439,14 +435,12 @@ func cmdStatus(e *env, name string, args []string) int {
 		failure = &RespError{Code: "inventory_incomplete", Message: "some sources could not be inventoried; counts are partial (see diagnostics)"}
 	}
 	if e.jsonMode {
-		e.emit(name, code == exitOK, data, nil, failure, nil)
+		e.emit(name, code == exitOK, data, warnings, failure, nil)
 	} else {
 		if !e.quiet {
 			fmt.Print(inventoryText(data, []*harnessInventory{claude, codex}, canonDiag))
 		}
-		if failure != nil {
-			e.emit(name, false, nil, nil, failure, nil)
-		}
+		e.emit(name, false, nil, warnings, failure, nil)
 	}
 	return code
 }

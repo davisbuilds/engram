@@ -203,7 +203,8 @@ transport files or coordinate writers across machines. See
   sensitive lessons in a private location and follow the
   [versioning guide](docs/operating.md#versioning-the-canonical-store).
 - **What it reads and writes.** Imports read Claude project memory files and
-  Codex's consolidated `memories/MEMORY.md`, not entire conversation histories.
+  Codex v1's consolidated `memories/MEMORY.md`. Engram detects the Codex v2
+  store and reports its [coverage limits](docs/operating.md#codex-memory-versions).
   Sync writes marked files and index entries under the configured harness homes.
   The [location map](docs/operating.md#where-memories-live) shows the paths.
 - **Existing files.** Ordinary sync never overwrites or deletes unmarked files.
