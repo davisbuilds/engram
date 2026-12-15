@@ -51,10 +51,16 @@ func (t CodexTarget) instructionsPath() string {
 
 // codexNote is an engram-owned note already on disk.
 type codexNote struct {
-	content   []byte
-	path      string
-	scope     string
-	duplicate bool
+	content []byte
+	path    string
+	scope   string
+	copies  []codexNote
+}
+
+func (n codexNote) duplicate() bool { return len(n.copies) > 0 }
+
+func (n codexNote) all() []codexNote {
+	return append([]codexNote{n}, n.copies...)
 }
 
 // Plan computes the reconciliation actions without writing.
@@ -108,7 +114,7 @@ func (t CodexTarget) Plan() ([]Action, error) {
 		}
 		cur, exists := owned[m.Name]
 		switch {
-		case t.Names != nil && cur.duplicate:
+		case t.Names != nil && cur.duplicate():
 			actions = append(actions, Action{Kind: Conflict, Name: m.Name, Path: cur.path, Note: "multiple engram-owned notes claim this canonical name", Reason: ReasonDuplicateName})
 		case !exists:
 			path := t.notesDir()
@@ -125,10 +131,20 @@ func (t CodexTarget) Plan() ([]Action, error) {
 		case !bytes.Equal(cur.content, rr.Content):
 			actions = append(actions, Action{Kind: Update, Name: m.Name, Path: cur.path, Note: ""})
 		}
+		if t.Names == nil {
+			for _, c := range cur.copies {
+				actions = append(actions, Action{Kind: Stale, Name: m.Name, Path: c.path, Note: "duplicate of " + filepath.Base(cur.path)})
+			}
+		}
 	}
 	for name, cur := range owned {
-		if t.Names == nil && !desired[name] && !t.KeepStale && (t.InView == nil || t.InView(name, cur.scope)) {
-			actions = append(actions, Action{Kind: Stale, Name: name, Path: cur.path, Note: "canonical no longer renders here"})
+		if t.Names != nil || desired[name] || t.KeepStale {
+			continue
+		}
+		for _, n := range cur.all() {
+			if t.InView == nil || t.InView(name, n.scope) {
+				actions = append(actions, Action{Kind: Stale, Name: name, Path: n.path, Note: "canonical no longer renders here"})
+			}
 		}
 	}
 	sortActions(actions)
@@ -255,8 +271,11 @@ func scanCodexNotes(dir string) (map[string]codexNote, error) {
 			return nil, rerr
 		}
 		if name, scope, ok := marker.CodexNoteName(string(content)); ok {
-			_, duplicate := owned[name]
-			owned[name] = codexNote{content: content, path: path, scope: scope, duplicate: duplicate}
+			note := codexNote{content: content, path: path, scope: scope}
+			if prev, seen := owned[name]; seen {
+				note.copies = prev.all()
+			}
+			owned[name] = note
 		}
 	}
 	return owned, nil
