@@ -16,6 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/discover"
 	"github.com/davisbuilds/engram/internal/schema"
 	"github.com/davisbuilds/engram/internal/store"
@@ -104,7 +105,7 @@ func Forget(root, name string, note Note, now time.Time) (Tombstone, error) {
 	if err := archive(root, name); err != nil {
 		return Tombstone{}, err
 	}
-	if err := writeAtomic(Path(root, name), out); err != nil {
+	if err := atomicfile.Write(Path(root, name), out); err != nil {
 		return Tombstone{}, err
 	}
 	if err := os.Remove(path); err != nil {
@@ -154,7 +155,7 @@ func RestoreBatch(root string, names []string) (_ []string, err error) {
 		if err := restoreMkdir(filepath.Dir(path), &undo); err != nil {
 			return nil, err
 		}
-		if err := writeAtomic(path, []byte(memory)); err != nil {
+		if err := atomicfile.Write(path, []byte(memory)); err != nil {
 			return nil, err
 		}
 		undo = append(undo, func() error { return os.Remove(path) })
@@ -391,27 +392,4 @@ func read(path string) (Tombstone, error) {
 	}
 	ts.file = path
 	return ts, nil
-}
-
-// writeAtomic writes data via a temp file and rename, creating the directory as
-// needed, so a crash leaves the target either fully prior or fully new.
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".engram-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() { _ = os.Remove(name) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
 }

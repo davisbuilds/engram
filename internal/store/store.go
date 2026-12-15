@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/discover"
 	"github.com/davisbuilds/engram/internal/schema"
 )
@@ -53,7 +54,7 @@ func Save(root string, m *schema.CanonicalMemory, force bool) (Outcome, string, 
 			// WHY: Something already occupies the path discovery did not index.
 			return Conflict, p, nil
 		}
-		if err := writeAtomic(p, rendered); err != nil {
+		if err := atomicfile.Write(p, rendered); err != nil {
 			return "", p, err
 		}
 		return Created, p, nil
@@ -72,7 +73,7 @@ func Save(root string, m *schema.CanonicalMemory, force bool) (Outcome, string, 
 			return outcome, path, nil
 		}
 	}
-	if err := writeAtomic(path, rendered); err != nil {
+	if err := atomicfile.Write(path, rendered); err != nil {
 		return "", path, err
 	}
 	return Updated, path, nil
@@ -264,7 +265,7 @@ func Replace(root string, m *schema.CanonicalMemory) (string, error) {
 	if err != nil {
 		return path, err
 	}
-	return path, writeAtomic(path, rendered)
+	return path, atomicfile.Write(path, rendered)
 }
 
 // ErrWithheld reports that a canonical file claims the name but discovery
@@ -290,27 +291,4 @@ func Load(root, name string) (*schema.CanonicalMemory, string, bool, error) {
 		}
 	}
 	return nil, "", false, nil
-}
-
-// writeAtomic writes data via a temp file and rename, creating the directory as
-// needed, so a crash leaves the target either fully prior or fully new.
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".engram-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
 }

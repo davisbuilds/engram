@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/schema"
 )
@@ -111,7 +112,7 @@ func (t ClaudeSharedTarget) Apply() (Result, error) {
 		res.Conflicts = append(res.Conflicts, a)
 		return res, nil
 	case Create, Update:
-		err = atomicWrite(t.RulesFile, SharedRulesContent(t.Dir))
+		err = atomicfile.Write(t.RulesFile, SharedRulesContent(t.Dir))
 	case Stale:
 		if err = os.Remove(t.RulesFile); errors.Is(err, os.ErrNotExist) {
 			err = nil

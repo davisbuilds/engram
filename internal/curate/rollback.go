@@ -10,18 +10,20 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/discover"
 	"github.com/davisbuilds/engram/internal/lock"
 )
 
 // fileState is one file as the batch found it: a regular file's bytes and
 // permission bits, or a symlink's target. Discovery follows a symlinked memory
-// file, and a save replaces the link with a regular file, so a link is state to
-// restore like any file.
+// file and a save writes through the link, so a link that resolves to a regular
+// file also records that file's bytes and permission bits (behind) to restore.
 type fileState struct {
-	data []byte
-	perm fs.FileMode
-	link string
+	data   []byte
+	perm   fs.FileMode
+	link   string
+	behind bool
 }
 
 // snapshot records every file a curate batch could change under the canonical
@@ -117,7 +119,15 @@ func takeSnapshot(root string) (snapshot, error) {
 			if err != nil {
 				return err
 			}
-			s[rel] = fileState{link: target}
+			st := fileState{link: target}
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				st.data, st.perm, st.behind = data, info.Mode().Perm(), true
+			}
+			s[rel] = st
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -205,9 +215,19 @@ func (f fileState) matches(path string) bool {
 	}
 	if f.link != "" {
 		target, err := os.Readlink(path)
-		return err == nil && info.Mode()&fs.ModeSymlink != 0 && target == f.link
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 || target != f.link {
+			return false
+		}
+		return !f.behind || f.contentMatches(path)
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm() != f.perm {
+	return info.Mode().IsRegular() && f.contentMatches(path)
+}
+
+// contentMatches reports whether the file at path, following a link, holds f's
+// bytes and permission bits.
+func (f fileState) contentMatches(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != f.perm {
 		return false
 	}
 	cur, err := os.ReadFile(path)
@@ -220,10 +240,21 @@ func (f fileState) writeBack(path string) error {
 		return nil
 	}
 	if f.link != "" {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if cur, err := os.Readlink(path); err != nil || cur != f.link {
+			if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			if err := os.Symlink(f.link, path); err != nil {
+				return err
+			}
+		}
+		if !f.behind || f.contentMatches(path) {
+			return nil
+		}
+		if err := atomicfile.Write(path, f.data); err != nil {
 			return err
 		}
-		return os.Symlink(f.link, path)
+		return os.Chmod(path, f.perm)
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

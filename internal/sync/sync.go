@@ -18,6 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/lock"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/render"
@@ -252,7 +253,7 @@ func (t ClaudeTarget) applyLocked() (Result, error) {
 			if cerr != nil {
 				return res, cerr
 			}
-			if err := atomicWrite(a.Path, content); err != nil {
+			if err := atomicfile.Write(a.Path, content); err != nil {
 				return res, err
 			}
 			if err := upsertIndexLine(t.MemoryDir, a.Name, rendered[a.Name].IndexLine); err != nil {
@@ -418,7 +419,7 @@ func writeIndexLines(dir string, lines []string) error {
 		}
 		return nil
 	}
-	return atomicWrite(indexPath(dir), []byte(strings.Join(lines, "\n")+"\n"))
+	return atomicfile.Write(indexPath(dir), []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 // upsertIndexLine replaces the engram line anchored to name, or appends it,
@@ -471,33 +472,10 @@ func ensureIndexHeader(lines []string) []string {
 	return append([]string{marker.ClaudeIndexHeader}, out...)
 }
 
-// atomicWrite writes data to a temp file in the same directory and renames it
-// into place, so a crash leaves the target either fully prior or fully new.
-func atomicWrite(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".engram-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
-}
-
 // acquireLock takes an exclusive apply lock on the memory dir via the shared
 // lock package. A second live holder fails rather than interleaving, so no
-// check-then-act window can double-write; a lock orphaned by a crash is
-// reclaimed once stale.
+// check-then-act window can double-write. The kernel releases the lock when
+// its holder exits, so a crash leaves nothing to reclaim.
 func acquireLock(dir string) (func(), error) {
 	return lock.Acquire(dir)
 }
