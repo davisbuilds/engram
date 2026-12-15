@@ -48,9 +48,7 @@ func (t CodexTarget) instructionsPath() string {
 	return filepath.Join(t.ExtensionDir, instructionsFile)
 }
 
-// codexNote is an engram-owned note already on disk. When several notes claim
-// one canonical name, the one with the latest filename is kept and the others
-// are its copies.
+// codexNote is an engram-owned note already on disk.
 type codexNote struct {
 	content []byte
 	path    string
