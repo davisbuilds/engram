@@ -129,13 +129,12 @@ func (t ClaudeMigrateTarget) Plan() ([]MigrateAction, error) {
 
 	var actions []MigrateAction
 	for base, c := range cands {
+		sourced := t.sourcedMatch(c)
 		switch {
+		case sourced != "":
+			actions = append(actions, MigrateAction{Kind: Skip, Source: base, Path: c.path, Reason: "canonical " + sourced + " was imported from this slug, so this file stays its native original"})
 		case len(c.matches) == 0:
-			reason := "no canonical memory supersedes this file"
-			if name := t.sourcedMatch(c); name != "" {
-				reason = "canonical " + name + " was imported from this slug, so this file stays its native original"
-			}
-			actions = append(actions, MigrateAction{Kind: Skip, Source: base, Path: c.path, Reason: reason})
+			actions = append(actions, MigrateAction{Kind: Skip, Source: base, Path: c.path, Reason: "no canonical memory supersedes this file"})
 		case len(c.matches) > 1:
 			actions = append(actions, MigrateAction{Kind: Ambiguous, Source: base, Path: c.path, Reason: "file matches multiple canonical memories: " + strings.Join(c.matches, ", ")})
 		default:

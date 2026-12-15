@@ -340,3 +340,17 @@ func countIndexTarget(t *testing.T, dir, target string) int {
 	}
 	return n
 }
+
+func TestMigrateKeepsAnOriginalOfThisSlugEvenWhenAnotherMemoryMatches(t *testing.T) {
+	dir := t.TempDir()
+	writeHand(t, dir, "notes", "Local notes", "same body\n")
+	here := memProv("local-notes", "same body\n", "notes.md")
+	elsewhere := memProv("other-notes", "same body\n", "notes.md")
+	acts, err := ClaudeMigrateTarget{MemoryDir: dir, Desired: []*schema.CanonicalMemory{elsewhere}, SourcedHere: []*schema.CanonicalMemory{here}}.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(acts) != 1 || acts[0].Kind != Skip || !strings.Contains(acts[0].Reason, "local-notes was imported from this slug") {
+		t.Fatalf("actions = %+v, want a SKIP keeping this slug's original", acts)
+	}
+}
