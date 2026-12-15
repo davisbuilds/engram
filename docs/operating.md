@@ -247,9 +247,14 @@ are runtime state, not memory, and should not be versioned:
 
 `.engram.lock` is the advisory apply lock every mutating command takes
 (exclusively to change canonical, shared to render from it), and
-`.engram-*.tmp` are the temporaries behind engram's atomic writes. Do version
-`.forgotten/`: its tombstones are what keep a retired memory from being imported
-again, so a checkout without them resurrects it.
+`.engram-*.tmp` are the temporaries behind engram's atomic writes. Writes go
+through symlinks: a symlinked canonical memory or harness file, such as a
+`MEMORY.md` a dotfiles manager links into place, stays a link while its target
+receives the content and keeps its permission bits. The temporary for such a
+write is made beside the target. Files engram creates are owner-only (`0600`).
+
+Do version `.forgotten/`: its tombstones are what keep a retired memory from
+being imported again, so a checkout without them resurrects it.
 
 Commit after each canonical change, including `remember`, `share`, and applying
 imports or curation (and before one, if you edited canonical by hand, so

@@ -164,13 +164,14 @@ func TestApplyReportsARollbackThatFails(t *testing.T) {
 }
 
 // A memory file that is a symlink (discovery follows it) is restored as the same
-// link: a save replaces the link with a regular file, and rollback must not
-// delete that file as one the batch created.
+// link: a save writes through the link, and rollback must put the target's
+// content and mode back too.
 func TestApplyRollbackRestoresASymlinkedMemory(t *testing.T) {
 	root := t.TempDir()
 	seed(t, root, corpus("b")...)
 	target := filepath.Join(t.TempDir(), "a.md")
-	writeTestFile(t, target, "---\nname: a\ndescription: d\ntype: lesson\nscope: global\n---\nb\n")
+	original := "---\nname: a\ndescription: d\ntype: lesson\nscope: global\n---\nb\n"
+	writeTestFile(t, target, original)
 	link := filepath.Join(root, "a.md")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
@@ -186,8 +187,11 @@ func TestApplyRollbackRestoresASymlinkedMemory(t *testing.T) {
 	if got, err := os.Readlink(link); err != nil || got != target {
 		t.Fatalf("a.md is not the original symlink (readlink = %q, %v)", got, err)
 	}
-	if b, _ := os.ReadFile(target); strings.Contains(string(b), "new") {
-		t.Error("the link's target was changed")
+	if b, _ := os.ReadFile(target); string(b) != original {
+		t.Errorf("the link's target was not restored:\n%s", b)
+	}
+	if info, err := os.Stat(target); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("the link's target mode was not kept (%v, %v)", info, err)
 	}
 }
 
@@ -205,7 +209,8 @@ func TestApplyPlanKeepsADirectoryLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := tree(t, root)
-	p := testPlan(t, root,
+	p := testPlan(
+		t, root,
 		Operation{Op: OpUpdate, Name: "a", Memory: edited("a", "new\n")},
 		Operation{Op: OpRemove, Name: "c", Reason: "old"},
 		Operation{Op: OpAdd, Memory: mem("x")},

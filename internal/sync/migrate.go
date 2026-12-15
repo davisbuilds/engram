@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/importer"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/render"
@@ -190,7 +191,7 @@ func (t ClaudeMigrateTarget) Apply() (MigrateResult, error) {
 				return res, cerr
 			}
 			newPath := filepath.Join(t.MemoryDir, rr.FileName)
-			if werr := atomicWrite(newPath, content); werr != nil {
+			if werr := atomicfile.Write(newPath, content); werr != nil {
 				return res, werr
 			}
 			// WHY: If the canonical name normalized away from the original filename, the

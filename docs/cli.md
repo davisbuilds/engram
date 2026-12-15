@@ -850,7 +850,8 @@ not harness support, readiness, installation elsewhere or consumption.
   plan, so `--save-plan` asks the agent for a new proposal to save and review. **Fail closed**: if any operation in the batch is invalid,
   `--apply` applies nothing (exit `3`). A batch that fails while it is being
   written (an unwritable path, say) is rolled back, so canonical is left as it
-  was, and reports `apply` (exit `1`) with an empty `data.applied`; if the
+  was (a symlinked memory keeps its link, and its target gets back its content
+  and mode), and reports `apply` (exit `1`) with an empty `data.applied`; if the
   rollback fails too, it reports `apply_partial`, `data.unrestored` lists each
   file (relative to the canonical root) that still differs from before the
   batch, and the message names each file it could not restore. An `update`,

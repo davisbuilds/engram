@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/davisbuilds/engram/internal/atomicfile"
 	"github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/render"
@@ -182,18 +183,18 @@ func (t CodexTarget) Apply() (Result, error) {
 		case a.Kind == Conflict:
 			res.Conflicts = append(res.Conflicts, a)
 		case a.Name == instructionsFile:
-			if err := atomicWrite(t.instructionsPath(), []byte(render.CodexInstructions)); err != nil {
+			if err := atomicfile.Write(t.instructionsPath(), []byte(render.CodexInstructions)); err != nil {
 				return res, err
 			}
 			res.Applied = append(res.Applied, a)
 		case a.Kind == Create:
 			a.Path = t.newNotePath(a.Name, now())
-			if err := atomicWrite(a.Path, rendered[a.Name].Content); err != nil {
+			if err := atomicfile.Write(a.Path, rendered[a.Name].Content); err != nil {
 				return res, err
 			}
 			res.Applied = append(res.Applied, a)
 		case a.Kind == Update:
-			if err := atomicWrite(a.Path, rendered[a.Name].Content); err != nil {
+			if err := atomicfile.Write(a.Path, rendered[a.Name].Content); err != nil {
 				return res, err
 			}
 			res.Applied = append(res.Applied, a)
