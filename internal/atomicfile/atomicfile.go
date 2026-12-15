@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const maxLinks = 40
@@ -61,8 +62,8 @@ func Write(path string, data []byte) error {
 }
 
 // resolve returns the file a write to path lands on, and whether path is a
-// symlink. A link whose final target is missing resolves to that missing path,
-// relative links resolving against the physical directory holding each link.
+// symlink. A link whose final target is missing resolves to that missing path
+// inside the physical directory its link text leads to.
 func resolve(path string) (string, bool, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -96,13 +97,21 @@ func resolve(path string) (string, bool, error) {
 			return "", true, err
 		}
 		if !filepath.IsAbs(link) {
-			dir, err := filepath.EvalSymlinks(filepath.Dir(cur))
-			if err != nil {
-				return "", true, err
-			}
-			link = filepath.Join(dir, link)
+			link = filepath.Dir(cur) + string(filepath.Separator) + link
 		}
-		cur = link
+		i := strings.LastIndexByte(link, filepath.Separator)
+		dir, base := link[:i+1], link[i+1:]
+		if base == "" || base == "." || base == ".." {
+			return "", true, fmt.Errorf("%s: symlink does not name a file", path)
+		}
+		// WHY: The link text is resolved component by component, never cleaned
+		// first: a ".." after a directory symlink climbs from where that link
+		// leads, not from where it sits.
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return "", true, err
+		}
+		cur = filepath.Join(real, base)
 	}
 	return "", true, fmt.Errorf("%s: too many levels of symbolic links", path)
 }

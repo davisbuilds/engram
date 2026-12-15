@@ -127,3 +127,26 @@ func TestWriteLeavesNoTemporaryBehind(t *testing.T) {
 		t.Errorf("dir holds %d entries, want only m.md", len(entries))
 	}
 }
+
+func TestWriteResolvesADanglingLinkThroughADirectoryLinkPhysically(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "real", "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("real", "nested"), filepath.Join(dir, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := filepath.Join(dir, "notes.md")
+	writeTestFile(t, unrelated, "unrelated\n", 0o644)
+	link := filepath.Join(dir, "MEMORY.md")
+	if err := os.Symlink("alias/../notes.md", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(link, []byte("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(unrelated); string(got) != "unrelated\n" {
+		t.Errorf("wrote an unrelated file: %q", got)
+	}
+	assertFile(t, filepath.Join(dir, "real", "notes.md"), 0o600)
+}
