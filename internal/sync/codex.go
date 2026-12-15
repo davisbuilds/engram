@@ -60,7 +60,6 @@ type codexNote struct {
 
 func (n codexNote) duplicate() bool { return len(n.copies) > 0 }
 
-// all returns n and each of its copies.
 func (n codexNote) all() []codexNote {
 	return append([]codexNote{n}, n.copies...)
 }
