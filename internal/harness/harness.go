@@ -3,6 +3,8 @@
 package harness
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -72,8 +74,59 @@ func CheckCodex(home string, engramEnabled bool) Report {
 		r.Warnings = append(r.Warnings,
 			"Codex MEMORY.md is older than 30 days; the consolidator may be stalled")
 	}
-	r.Ready = engramEnabled && r.HomeExists && r.NativeMemory != MemoryOff
+	renderErr := CheckCodexV1Render(home)
+	if renderErr != nil {
+		r.Warnings = append(r.Warnings, renderErr.Error())
+	}
+	r.Ready = engramEnabled && r.HomeExists && r.NativeMemory != MemoryOff && renderErr == nil
 	return r
+}
+
+func CheckCodexV1Render(home string) error {
+	v2 := InspectCodexV2(home)
+	if v2.State == "missing" {
+		return nil
+	}
+	legacy := filepath.Join(home, "memories")
+	if fi, err := os.Stat(legacy); err == nil && fi.IsDir() {
+		return nil
+	}
+	if v2.Err != nil {
+		return fmt.Errorf("cannot verify Codex v1 render route: %w", v2.Err)
+	}
+	return fmt.Errorf("creating %s beside %s can change Codex's default memory version; rendering held", legacy, v2.Path)
+}
+
+type CodexV2Store struct {
+	Path  string
+	State string
+	Err   error
+}
+
+func InspectCodexV2(home string) CodexV2Store {
+	path := filepath.Join(home, "memories_v2")
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return CodexV2Store{Path: path, State: "missing"}
+	case err != nil:
+		return CodexV2Store{Path: path, State: "error", Err: err}
+	case !info.IsDir():
+		return CodexV2Store{Path: path, State: "error", Err: fmt.Errorf("memory path is not a directory: %s", path)}
+	default:
+		return CodexV2Store{Path: path, State: "present"}
+	}
+}
+
+func (s CodexV2Store) CoverageWarning() string {
+	switch s.State {
+	case "present":
+		return "Codex v2 store at " + s.Path + " is outside native Task Group coverage; Engram reads memories/MEMORY.md"
+	case "error":
+		return "Codex v2 store inspection failed: " + s.Err.Error()
+	default:
+		return ""
+	}
 }
 
 // CodexMemoryStale reports whether Codex's consolidated MEMORY.md is older than

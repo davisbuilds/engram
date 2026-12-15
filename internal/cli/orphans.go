@@ -18,8 +18,11 @@ var threadIDRe = regexp.MustCompile(`thread_id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 // an orphan is the operator's call (forget or detach). A source with nothing in
 // it (a missing Codex MEMORY.md, a Claude home with no memory) could make every
 // memory look orphaned, so detection is skipped with a warning instead.
-func findOrphans(canon []*schema.CanonicalMemory, harness string, res importer.Result) ([]map[string]any, string) {
+func findOrphans(canon []*schema.CanonicalMemory, harness string, res importer.Result, coverageWarning string) ([]map[string]any, string) {
 	orphans := []map[string]any{}
+	if coverageWarning != "" {
+		return orphans, coverageWarning + "; orphan detection skipped"
+	}
 	if len(res.Memories)+len(res.Skipped)+len(res.Dropped) == 0 {
 		return orphans, harness + ": the native source is empty or missing; orphan detection skipped"
 	}

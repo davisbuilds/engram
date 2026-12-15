@@ -420,8 +420,12 @@ not harness support, readiness, installation elsewhere or consumption.
   **`--all` (Claude) sweeps every project slug**, not just the cwd's: each slug is
   reconstructed to its real path (resolving the lossy `-`-for-`/` encoding against
   the filesystem) so scope is derived per project; an orphaned slug whose project
-  is gone falls back to `global`. Codex keeps one consolidated source, so `--all`
-  is accepted there but changes nothing.
+  is gone falls back to `global`. Codex import scans v1 consolidated Task
+  Groups with or without `--all`. With a v2 store and a recognized v1 source,
+  import returns the v1 candidates with a coverage warning. With v2 and a
+  missing or empty v1 source, import exits `1` before writing. The v2 retrieval
+  index, per-thread summaries, and extension inputs are outside the Task Group
+  import format. They contribute no candidates or collisions.
   **Orphans are reported, never retired.** `import codex` and
   `import claude-code --all` (the scans that see the whole native source) list
   under `data.orphaned` each canonical memory imported from that harness whose
@@ -437,7 +441,9 @@ not harness support, readiness, installation elsewhere or consumption.
   omits `--source-name` to inspect retained content and native absence. Absence and shared provenance alone do not
   recommend retirement or detachment. Explicit `forget` and `detach` remain
   available. An empty or missing source skips detection with a warning, since it would
-  make every memory look orphaned. A single-slug Claude import omits the field.
+  make every memory look orphaned. A v2 store also suppresses Codex orphan
+  detection in import and reconcile. Reconcile continues with supported
+  sources and reports the coverage limit. A single-slug Claude import omits the field.
 - **`migrate <harness>`** — the steady-state bridge for a harness that already
   holds hand-authored memory (the slug engram imported *from*). Plain `sync`
   refuses to touch an unmarked file, so a canonical name normalized away from its
@@ -543,7 +549,7 @@ not harness support, readiness, installation elsewhere or consumption.
   save outcomes. An incomplete canonical read holds `STALE` removals. Reconcile **never runs
   curate** (near-duplicate/overlap findings are emitted as `next_steps`, judgment
   left explicit), and propagation **never echoes a memory onto its source** — a
-  memory imported from Codex is not rendered back into Codex (one store), and a
+  memory imported from Codex is excluded from Codex rendering, and a
   memory imported from a Claude project slug is not rendered back into *that
   slug* (its `provenance.import_source`; a Claude-imported memory with none is
   kept out of every slug). It still reaches Claude's shared memory and other
@@ -572,7 +578,8 @@ not harness support, readiness, installation elsewhere or consumption.
   origin stays blocked. Hand-authored files are never touched:
   each row's `natives` lists where the memory's source still lives (a Claude file,
   which gets an `rm` lead because Claude keeps loading it, or a Codex Task Group,
-  which the tombstone keeps out of canonical). `--restore <name>...` writes
+  which the tombstone keeps out of canonical). A present Codex v2 store adds a
+  coverage warning because `natives` covers the v1 Task Groups. `--restore <name>...` writes
   forgotten memories back byte for byte and consumes their latest tombstones.
   An earlier tombstone, if present, becomes the latest. A name held by a
   canonical memory again is refused (exit `3`, `name_taken`), and an unknown
@@ -588,7 +595,8 @@ not harness support, readiness, installation elsewhere or consumption.
   and managed renders. Unlike `show`, includes native entries and joins physical
   files/Task Groups by the importers' normalized canonical names. Default scans
   the current Claude project slug and shared directory, plus Codex's consolidated
-  source and Engram notes directory. Terminal output (or `--plain`) shows counts,
+  v1 source, v2 store presence, and Engram's v1 notes directory. Terminal output
+  (or `--plain`) shows counts,
   scan paths, sources, absence reasons and diagnostics as readable text. Partial
   evidence still goes to stdout on failure, with the error on stderr; `--quiet`
   suppresses inventory text. `--json` retains the normal response envelope.
@@ -601,7 +609,11 @@ not harness support, readiness, installation elsewhere or consumption.
 
   - `harness`, `enabled`, `complete`, `native_unit` (`memory_file` or `task_group`);
   - `locations[]` with path, kind, state, skipped loop-guard count and unmanaged
-    note count, and `diagnostics[]` with paths and messages;
+    note count, and `diagnostics[]` with paths and messages. A `codex_v2`
+    location records the root directory's presence. Task Group counts cover the
+    v1 source. With a recognized v1 source, a present v2 store adds a coverage
+    warning. With v2 and an empty or missing v1 source, inventory reports the
+    coverage limit as `inventory_incomplete`;
   - `counts`: accepted `native_entries`, owned `rendered_entries`, distinct
     `native_names`, `rendered_names`, `overlapping_names` and their union
     `distinct_names`. Repeated files count as physical entries, not new names.
@@ -611,14 +623,17 @@ not harness support, readiness, installation elsewhere or consumption.
   - `canonical_absent[]`: names absent from both native and managed stores and a
     reason: `harness_disabled`, `source_suppressed`, `scope_excluded`,
     `missing_render`, `unknown_scope` or `unknown_incomplete_scan`;
+    a v2 store leaves absence from Codex unverified, with reason
+    `unknown_incomplete_scan` for names unseen in the supported paths;
   - `scope_cwds`, `unresolved_slugs` and `scope_complete` explain scope evidence.
     Default uses each harness's normal cwd/root semantics. All-project evaluation
     also uses resolvable scanned slugs. Unresolved slugs or failed enumeration
     cannot prove that a memory is out of scope;
   - `delivery.readiness`: the same home/toggle/native-setting heuristic as
     `config`, explicitly labeled `readiness_basis: configuration_heuristic`.
-    Existing `ready` semantics are preserved, including Codex's unknown-setting
-    fallback. This does not establish effective runtime configuration;
+    Codex's unknown-setting fallback still applies when the v1 render route is
+    available. A held v1 render route sets `ready: false`. These checks describe
+    static readiness, with effective runtime configuration unverified;
   - `delivery.load_paths[]`: `kind` (`claude_project`, `claude_shared`,
     `codex_extension`), `artifacts[]` (role, path and state), `eligibility` and
     `reason`. Project routes inspect each scanned `MEMORY.md`. The shared route
@@ -718,7 +733,10 @@ not harness support, readiness, installation elsewhere or consumption.
   contract. This mode returns the named canonical memory (regardless of session
   relevance), its actual path, and matching normalized native memories with their
   source identifiers and bodies. Claude scans all project slugs; Codex reads its
-  consolidated `MEMORY.md`. It reads disabled harnesses too and reports `enabled`.
+  v1 consolidated `MEMORY.md`. With a v2 store, a matching v1 row remains
+  comparable with a coverage warning. If no v1 row matches, the comparison
+  returns `comparison_incomplete` because the lesson's presence in v2 is unknown.
+  It reads disabled harnesses too and reports `enabled`.
   It does not render, import, invoke an agent or write even with `--apply`.
 
   Optional `--source-name <normalized-native-name>` compares different identities

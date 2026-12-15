@@ -12,6 +12,7 @@ import (
 
 	"github.com/davisbuilds/engram/internal/config"
 	"github.com/davisbuilds/engram/internal/discover"
+	harnesscheck "github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/importer"
 	"github.com/davisbuilds/engram/internal/schema"
 	"github.com/davisbuilds/engram/internal/store"
@@ -243,6 +244,7 @@ func cmdImport(e *env, name string, args []string) int {
 		res importer.Result
 		err error
 	)
+	var coverageWarning string
 	switch harness {
 	case config.HarnessClaude:
 		h := s.cfg.Harnesses[config.HarnessClaude]
@@ -261,9 +263,12 @@ func cmdImport(e *env, name string, args []string) int {
 			e.emit(name, false, nil, nil, &RespError{Code: "harness_disabled", Message: "codex is disabled; cannot import from it"}, nil)
 			return exitUsage
 		}
-		// WHY: Codex keeps a single consolidated MEMORY.md, so --all imports the same
-		// source as a plain import; it is accepted but has no additional effect.
-		res, err = importer.ImportCodex(filepath.Join(h.Home, "memories", "MEMORY.md"))
+		coverageWarning = harnesscheck.InspectCodexV2(h.Home).CoverageWarning()
+		var state string
+		res, state, err = importer.ScanCodex(filepath.Join(h.Home, "memories", "MEMORY.md"))
+		if err == nil && state != "present" && coverageWarning != "" {
+			err = errors.New(coverageWarning)
+		}
 	default:
 		e.emit(name, false, nil, nil, &RespError{Code: "unknown_harness", Message: "harness must be claude-code or codex"}, nil)
 		return exitUsage
@@ -290,9 +295,9 @@ func cmdImport(e *env, name string, args []string) int {
 		warns = append(warns, fmt.Sprintf("%d name(s) are claimed by more than one source in this import; see data.collisions", len(res.Collisions)))
 	}
 
-	// WHY: Orphan detection needs the whole native source: Codex always has it, Claude
-	// only on the all-slug scan (one slug cannot tell a deleted native from one
-	// that lives in another slug).
+	// WHY: Orphan detection needs the whole native source. A single Claude slug
+	// cannot distinguish a deleted native from one that lives in another slug.
+	// A Codex v2 store makes the Task Group scan provisional for absence.
 	var next []NextStep
 	if harness == config.HarnessCodex || all {
 		canon, _, derr := discover.Discover(s.cfg.CanonicalRoot)
@@ -300,7 +305,7 @@ func cmdImport(e *env, name string, args []string) int {
 			e.emit(name, false, base, warns, &RespError{Code: "discover", Message: derr.Error()}, nil)
 			return exitError
 		}
-		orphans, owarn := findOrphans(canon, harness, res)
+		orphans, owarn := findOrphans(canon, harness, res, coverageWarning)
 		base["orphaned"] = orphans
 		if owarn != "" {
 			warns = append(warns, owarn)

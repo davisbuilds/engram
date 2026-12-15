@@ -10,6 +10,7 @@ import (
 
 	"github.com/davisbuilds/engram/internal/agentexec"
 	"github.com/davisbuilds/engram/internal/config"
+	"github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/importer"
 	"github.com/davisbuilds/engram/internal/schema"
 	"github.com/davisbuilds/engram/internal/store"
@@ -119,6 +120,9 @@ func (s *session) forget(e *env, name string, names []string, note tombstone.Not
 	}
 	if h := s.cfg.Harnesses[config.HarnessCodex]; h.Enabled() {
 		purge.CodexExtDir = codexExtDir(h.Home)
+		if warning := harness.InspectCodexV2(h.Home).CoverageWarning(); warning != "" {
+			warns = append(warns, warning)
+		}
 	} else {
 		warns = append(warns, s.skippedNote(config.HarnessCodex))
 	}

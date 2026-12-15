@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/davisbuilds/engram/internal/config"
+	harnesscheck "github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/importer"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/schema"
@@ -100,6 +101,19 @@ func cmdNativeDiff(e *env, command string, pa parsedArgs) int {
 			matches = append(matches, m)
 		}
 	}
+	var warnings []string
+	if harness == config.HarnessCodex {
+		v2 := harnesscheck.InspectCodexV2(h.Home)
+		if warning := v2.CoverageWarning(); warning != "" {
+			if len(matches) == 0 {
+				issue := inventoryDiagnostic{v2.Path, warning}
+				scan.Diagnostics = append(scan.Diagnostics, issue)
+				diagnostics = append(diagnostics, issue)
+			} else {
+				warnings = append(warnings, warning)
+			}
+		}
+	}
 	sort.SliceStable(matches, func(i, j int) bool {
 		return comparisonSource(harness, h.Home, matches[i], shared) < comparisonSource(harness, h.Home, matches[j], shared)
 	})
@@ -144,14 +158,12 @@ func cmdNativeDiff(e *env, command string, pa parsedArgs) int {
 		failure = &RespError{Code: "ambiguous_native", Message: "multiple native entries claim this normalized name; all are shown without binding a merge base"}
 	}
 	if e.jsonMode {
-		e.emit(command, code == exitOK, data, nil, failure, nil)
+		e.emit(command, code == exitOK, data, warnings, failure, nil)
 	} else {
 		if !e.quiet {
 			fmt.Print(nativeDiffText(data, canonical, path, rows, diagnostics))
 		}
-		if failure != nil {
-			e.emit(command, false, nil, nil, failure, nil)
-		}
+		e.emit(command, false, nil, warnings, failure, nil)
 	}
 	return code
 }
@@ -194,10 +206,13 @@ func comparisonBase(canonical, native *schema.CanonicalMemory, ambiguous, shared
 }
 
 func readComparisonSources(harness, home, name string, shared bool) (importer.Result, nativeScan, string) {
-	path := filepath.Join(home, "projects")
 	if harness == config.HarnessCodex {
-		path = filepath.Join(home, "memories", "MEMORY.md")
+		path := filepath.Join(home, "memories", "MEMORY.md")
+		res, state, err := importer.ScanCodex(path)
+		scan := nativeScan{Path: path, State: state, Skipped: []string{}, Diagnostics: []inventoryDiagnostic{}}
+		return res, scan.withResult(res, err), ""
 	}
+	path := filepath.Join(home, "projects")
 	if shared {
 		path = filepath.Join(home, "engram", "memory", name+".md")
 	}
@@ -221,34 +236,25 @@ func readComparisonSources(harness, home, name string, shared bool) (importer.Re
 		if m != nil {
 			res.Memories = append(res.Memories, m)
 		}
-	case harness == config.HarnessCodex:
-		res, err = importer.ImportCodex(path)
-		if err == nil && len(res.Memories)+len(res.Skipped)+len(res.Dropped) == 0 {
-			var raw []byte
-			raw, err = os.ReadFile(path)
-			if err == nil {
-				if strings.TrimSpace(string(raw)) == "" {
-					scan.State = "empty"
-				} else {
-					err = fmt.Errorf("nonempty source has no recognized Task Group sections")
-				}
-			}
-		}
 	case !info.IsDir():
 		err = fmt.Errorf("projects path for claude-code is not a directory")
 	default:
 		res, err = importer.ImportClaudeAll(home)
 	}
+	return res, scan.withResult(res, err), base
+}
+
+func (scan nativeScan) withResult(res importer.Result, err error) nativeScan {
 	if err != nil {
 		scan.State = "error"
-		scan.Diagnostics = append(scan.Diagnostics, inventoryDiagnostic{path, err.Error()})
+		scan.Diagnostics = append(scan.Diagnostics, inventoryDiagnostic{scan.Path, err.Error()})
 	}
 	scan.Skipped = append(scan.Skipped, res.Skipped...)
 	sort.Strings(scan.Skipped)
 	for _, d := range res.Dropped {
-		scan.Diagnostics = append(scan.Diagnostics, inventoryDiagnostic{path, d.Source + ": " + d.Reason})
+		scan.Diagnostics = append(scan.Diagnostics, inventoryDiagnostic{scan.Path, d.Source + ": " + d.Reason})
 	}
-	return res, scan, base
+	return scan
 }
 
 // Shared renders are an explicitly selected editable source. Do not treat
