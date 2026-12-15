@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.9.0](https://github.com/davisbuilds/engram/compare/v0.8.5...v0.9.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* stop sync rendering a memory onto its own source ([#108](https://github.com/davisbuilds/engram/issues/108))
+
+### Features
+
+* stop sync rendering a memory onto its own source ([#108](https://github.com/davisbuilds/engram/issues/108)) ([4627d66](https://github.com/davisbuilds/engram/commit/4627d6688a84dd6d08d410cd230c4b64aec2d44e))
+
+
+### Bug Fixes
+
+* surface Codex v2 memory coverage ([#103](https://github.com/davisbuilds/engram/issues/103)) ([0cea149](https://github.com/davisbuilds/engram/commit/0cea1492d6d9ed9d0f88b33d9e5baa257d82bb6c))
+* update or remove every duplicate Codex note ([#107](https://github.com/davisbuilds/engram/issues/107)) ([71ecf50](https://github.com/davisbuilds/engram/commit/71ecf504d8d0a2c4e8a9fca03478b11cbea6f1a7))
+* write through symlinks and keep file modes on atomic writes ([#106](https://github.com/davisbuilds/engram/issues/106)) ([362d562](https://github.com/davisbuilds/engram/commit/362d562cd96804138ea78beaf870c2a7f166289e))
+
 ## [0.8.5](https://github.com/davisbuilds/engram/compare/v0.8.4...v0.8.5) (2026-12-11)
 
 
