@@ -502,13 +502,16 @@ func acquireLock(dir string) (func(), error) {
 	return lock.Acquire(dir)
 }
 
-// sortActions orders actions deterministically by name then kind, so plans and
-// results are stable across runs.
+// sortActions orders actions deterministically by name, kind, then path, so
+// plans and results are stable across runs.
 func sortActions(as []Action) {
 	sort.Slice(as, func(i, j int) bool {
 		if as[i].Name != as[j].Name {
 			return as[i].Name < as[j].Name
 		}
-		return as[i].Kind < as[j].Kind
+		if as[i].Kind != as[j].Kind {
+			return as[i].Kind < as[j].Kind
+		}
+		return as[i].Path < as[j].Path
 	})
 }

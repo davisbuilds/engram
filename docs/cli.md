@@ -287,7 +287,12 @@ not harness support, readiness, installation elsewhere or consumption.
   note until that project's run updates it, and runs elsewhere leave it alone
   rather than remove it. A note another project's run rendered is
   left for that project, so the note of a retired project memory is removed by
-  the next run from within that project (`forget` removes it at once). A target path that already exists as a hand-authored file (on a
+  the next run from within that project (`forget` removes it at once). When
+  several engram-owned notes claim one canonical name (a restored backup or a
+  file-sync copy, say), the one with the latest filename is the note: sync
+  updates it and removes every other copy as `STALE`, even while other removals
+  are held, and a retired name loses every copy in view. Selected delivery
+  reports such duplicates as a `CONFLICT` instead. A target path that already exists as a hand-authored file (on a
   case-insensitive filesystem, including a case variant of the name) is a
   `CONFLICT`, never an overwrite. Only a `MEMORY.md` line that *ends* with the
   `<!-- engram name=… -->` marker is engram's; a line quoting it mid-text is not.
@@ -565,9 +570,9 @@ not harness support, readiness, installation elsewhere or consumption.
   removed, under the canonical lock; then, still holding it, every
   **engram-owned** render of the
   name is removed from each Claude project slug and Claude's shared memory dir
-  (file and marked index line) and from the shared Codex notes directory, each
-  under its own lock; when that leaves nothing shared, the engram-owned rules
-  file importing the shared index goes too. A shared render edited in place and
+  (file and marked index line) and from the shared Codex notes directory (every
+  note claiming the name), each under its own lock; when that leaves nothing
+  shared, the engram-owned rules file importing the shared index goes too. A shared render edited in place and
   not yet imported is removed as well, and its `STALE` note says so
   (`discards an in-place edit not yet imported`), so the dry-run shows the
   edit is lost before `--apply`. A tombstone is

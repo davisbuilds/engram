@@ -227,8 +227,11 @@ func (p Purge) planCodex() ([]Action, error) {
 	}
 	var actions []Action
 	for name, n := range owned {
-		if slices.Contains(p.Names, name) {
-			actions = append(actions, Action{Kind: Stale, Name: name, Path: n.path, Note: purgeNote})
+		if !slices.Contains(p.Names, name) {
+			continue
+		}
+		for _, c := range n.all() {
+			actions = append(actions, Action{Kind: Stale, Name: name, Path: c.path, Note: purgeNote})
 		}
 	}
 	return actions, nil
