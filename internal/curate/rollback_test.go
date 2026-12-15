@@ -209,8 +209,7 @@ func TestApplyPlanKeepsADirectoryLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := tree(t, root)
-	p := testPlan(
-		t, root,
+	p := testPlan(t, root,
 		Operation{Op: OpUpdate, Name: "a", Memory: edited("a", "new\n")},
 		Operation{Op: OpRemove, Name: "c", Reason: "old"},
 		Operation{Op: OpAdd, Memory: mem("x")},
