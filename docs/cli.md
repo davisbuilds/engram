@@ -96,7 +96,8 @@ engram [global flags] <command> [args]
     remember     Author a canonical memory (flags, or --from-json - on stdin).
     share        Change where a memory applies: its scope tier (--to) and/or
                  its cwd globs (--applies-cwd, --any-cwd). Writes canonical.
-    sync         Render canonical → harnesses. Dry-run; --apply to write.
+    sync         Render canonical → harnesses, never back onto a memory's own
+                 source. Dry-run; --apply to write.
     import       Reverse-sync a harness's native memory into canonical
                  (explicit, one-shot; dry-run, --apply to write; --all to
                  sweep every Claude project slug, not just the cwd's;
@@ -272,6 +273,18 @@ not harness support, readiness, installation elsewhere or consumption.
   agent reading the index in a later session has that context inline. The header
   is added lazily (only when an entry is written) and removed once no engram
   entries remain, and it never triggers a re-sync on its own.
+  Like `reconcile`, sync **never renders a memory onto its own source**: a
+  memory imported from Codex is not rendered to Codex, and a memory imported
+  from a Claude project slug is not rendered into that slug (its
+  `provenance.import_source`; a Claude-imported memory with none is kept out of
+  every project slug). It still reaches Claude's shared memory, other projects'
+  slugs and the other harness. Both commands build their render sets the same
+  way, so a `sync` never re-creates a render that a `reconcile` removed, or the
+  reverse. The rule follows provenance, not the machine: a render-only consumer
+  machine does not render a Codex-imported memory to its own Codex, or a
+  Claude-imported project memory into the slug with the same name. An earlier
+  render left in such a location is removed as `STALE`. `audit` and `diff`
+  report the same sets.
   `STALE` removal is held back (with a warning) whenever the canonical view may
   be incomplete: the canonical root is missing, or any canonical file fails to
   parse or validate, or two files claim one name (every copy of that name is
@@ -307,7 +320,8 @@ not harness support, readiness, installation elsewhere or consumption.
 
   Selection permits `CREATE` and `UPDATE`, never `STALE`. Canonical files,
   provenance, native originals, unselected renders and other harnesses remain
-  untouched. Existing scope, cwd, agent and host restrictions still apply. All
+  untouched. Existing scope, cwd, agent and host restrictions, and the rule
+  against rendering a memory onto its own source, still apply. All
   names are checked before any render writes: missing or retired names return
   `unknown_memory`, malformed/duplicate canonical identities return
   `withheld_memory`, excluded names return `out_of_scope`, and a disabled
@@ -449,11 +463,15 @@ not harness support, readiness, installation elsewhere or consumption.
   make every memory look orphaned. A v2 store also suppresses Codex orphan
   detection in import and reconcile. Reconcile continues with supported
   sources and reports the coverage limit. A single-slug Claude import omits the field.
-- **`migrate <harness>`** — the steady-state bridge for a harness that already
-  holds hand-authored memory (the slug engram imported *from*). Plain `sync`
-  refuses to touch an unmarked file, so a canonical name normalized away from its
-  original filename would render as a duplicate, and a same-named original blocks
-  updates as a `CONFLICT` forever. `migrate` resolves both by **adopting** the
+- **`migrate <harness>`** — the steady-state bridge for a slug that already
+  holds a hand-authored copy of a canonical memory that did not come from that
+  slug (authored with `remember`, or imported from another project or harness).
+  Plain `sync` refuses to touch an unmarked file, so a canonical name normalized
+  away from the original's filename would render as a duplicate, and a same-named
+  original blocks updates as a `CONFLICT` forever. A memory imported from the
+  slug itself is never rendered back into it, so its original stays native:
+  `migrate` skips it (`SKIP`, naming the memory) instead of adopting a file sync
+  would then remove. `migrate` resolves the rest by **adopting** the
   hand-authored file — converting it to engram-owned in place — but only when it
   can *prove* canonical supersedes it. Matching is deterministic: recorded import
   `provenance.source`, or slug-equality of the native name (no content similarity —
@@ -559,8 +577,8 @@ not harness support, readiness, installation elsewhere or consumption.
   slug* (its `provenance.import_source`; a Claude-imported memory with none is
   kept out of every slug). It still reaches Claude's shared memory and other
   projects' slugs, so a lesson written in one Claude project reaches the rest
-  without conflicting on or overwriting native memory. (Plain `sync` still renders everything, for a fresh
-  machine where a harness has no native originals.) Each `data.import[]` entry
+  without conflicting on or overwriting native memory. Plain `sync` applies the
+  same rule, so the two commands reach one fixed point. Each `data.import[]` entry
   carries the same `forgotten` rows, `orphaned` list and `collisions` as `import`.
   Reconcile exits `3` for import conflicts or invalid candidates, held shared
   edits, or propagation conflicts.
@@ -663,8 +681,8 @@ not harness support, readiness, installation elsewhere or consumption.
   prerequisites, not per-memory delivery guarantees. Artifact bodies are never
   printed; stored-memory counts remain separate from this evidence.
 
-  Absence reasons describe writer `reconcile` policy, including source
-  suppression, rather than plain `sync`. They are not consumption evidence.
+  Absence reasons describe the render policy `sync` and `reconcile` share,
+  including source suppression. They are not consumption evidence.
   Disabled harness paths are still inspected, with `enabled: false` reported.
   Parse/read failures return exit 1 / `inventory_incomplete` with partial counts
   and `complete: false`. A nonempty unrecognized Codex source is an error, not an

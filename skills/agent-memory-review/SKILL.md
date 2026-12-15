@@ -88,13 +88,14 @@ missing renders, use `sync --name NAME --harness codex --json` (or
 preview and apply. Confirm `selected_sync` in this executable's capabilities.
 Selected sync creates or updates those renders and their required wiring without
 imports or stale removals. It does not clean up old copies after a scope move or
-retirement. Native-origin canonical entries can still render to their origin;
-this does not adopt or edit the native original.
+retirement. Like every render, it never puts an imported entry back onto its
+native origin, and it does not adopt or edit the native original.
 
-For broader delivery or cleanup, ordinary `sync` renders all relevant memories;
-`reconcile` suppresses source echoes but also imports native content. Inspect the
-full action list before choosing either. A small canonical update does not
-authorize unrelated imports, new copies or conflict resolution. After applying,
+For broader delivery or cleanup, ordinary `sync` renders all relevant memories
+except onto their own native source, as `reconcile` does; `reconcile` also
+imports native content. Inspect the full action list before choosing either. A
+small canonical update does not authorize unrelated imports, new copies or
+conflict resolution. After applying,
 repeat the selected preview for a narrow check, or `engram audit --json` for the
 full context. Inspect warnings and conflicts separately.
 

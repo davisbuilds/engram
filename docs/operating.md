@@ -140,8 +140,9 @@ to the other harness; reconcile does.
 If native and canonical diverge, read both before deciding: `import <harness>
 --keep <name> --apply` settles in canonical's favor; `--refresh <name> --apply`
 deliberately takes the native content. Both are per-name decisions. Plain
-`sync` renders everything eligible, including onto native source locations, so
-prefer reconcile on the writer when adopting existing memory.
+`sync` and reconcile render the same sets and never render an imported memory
+onto its own native source, so a sync between reconciles changes nothing they
+disagree on.
 
 For Claude originals you deliberately want Engram to own, preview `migrate
 claude-code` and read [migration semantics](headless.md#migrate-adopt-what-canonical-already-supersedes).
@@ -275,7 +276,12 @@ Keep one machine as the writer and let the others consume:
 - **A consumer** pulls fast-forward only and runs `sync --apply` for each working
   directory whose memories it needs. `sync` renders without importing, so the
   consumer never writes canonical. engram does not check the checkout, so keep
-  it free of local changes yourself.
+  it free of local changes yourself. Rendering follows provenance, not the
+  machine: a consumer does not render a memory imported from Codex to its own
+  Codex, or a Claude-imported project memory into its slug of the same name
+  (machines that share a home path share slug names). Those memories still
+  reach the consumer's Claude shared memory, its other slugs, and its other
+  harness.
 
 On a consumer, a memory an agent writes natively stays on that machine, and an
 edit made in place to a Claude shared render is held (`sync` reports it as a
