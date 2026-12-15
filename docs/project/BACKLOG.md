@@ -105,16 +105,18 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
 
 ## CLI contract
 
-- **Decide whether consumers should render same-harness imports.** Since
-  2026-12-15, plain `sync` follows `reconcile` and never renders a memory onto
-  the harness or Claude slug it was imported from, so `sync` and `reconcile`
-  reach one fixed point on the writer. The rule follows provenance, not the
-  machine. A render-only consumer therefore no longer receives Codex-imported
-  memories in its own Codex, or Claude-imported project memories in its slug
-  of the same name. Excluding a memory only while its native original is still
-  present would restore that delivery, but `reconcile` would then refill a
-  source whose native was deleted or renamed, which suppression prevents
-  today. **Revisit when** a consumer needs those lessons in the same harness.
+- **Stamp legacy records whose native already left.** Decided 2026-12-15:
+  `sync` and `reconcile` keep a memory off its source harness only on the
+  machine that imported it (`provenance.import_machine`), whether or not the
+  original still exists. Every other machine renders it normally. The
+  rejected alternative was to skip only while the original file exists,
+  which would bring back renamed Codex groups and deleted Claude memories. A
+  record imported before the field existed counts as the origin machine's
+  everywhere. It gets the field at the next import on the writer that finds
+  its native in agreement. A record whose native was retired before that
+  keeps no machine, so consumers also keep it off that harness. **Revisit
+  when** such records matter on a consumer: a one-shot command on the writer
+  could stamp them.
 
 - **Verify Claude slugs for symlinked working directories.** Engram expands,
   absolutizes and cleans `--cwd`, and targets the main repository slug

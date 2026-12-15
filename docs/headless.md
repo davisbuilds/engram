@@ -97,8 +97,9 @@ somewhere else (authored with `remember`, or imported from another project or
 harness). A plain `sync` would duplicate a normalized-name copy and conflict on
 a same-named one. `migrate` converts those originals to engram-owned in place —
 deterministically (provenance/slug-equality) and only when the body is
-identical, so nothing hand-authored is lost. A memory imported from the slug
-itself is never rendered back into it, so `migrate` leaves its original native.
+identical, so nothing hand-authored is lost. On the machine that imported it, a
+memory imported from the slug itself is never rendered back into it, so
+`migrate` leaves its original native there.
 
 ```
 engram migrate claude-code --json          # dry-run: classify adopt/diverged/ambiguous/skip

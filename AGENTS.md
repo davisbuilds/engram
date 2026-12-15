@@ -67,9 +67,11 @@ is the intelligence. See `README.md` for the user-facing overview.
 - **Claude renders split in two.** Shared memories (global, no cwd narrowing)
   render once into `<claude home>/engram/memory/`, loaded everywhere through an
   engram-owned `<claude home>/rules/engram-memory.md`; project slugs hold only
-  the rest. No render (`sync`, `reconcile`, `migrate`) puts a memory back
-  onto its own source (Codex as a whole; a Claude memory's own slug), and
-  `sync` and `reconcile` build their render sets in one place.
+  the rest. On the machine that imported a memory (`provenance.import_machine`,
+  a per-machine ID kept outside canonical), no render (`sync`, `reconcile`,
+  `migrate`) puts it back onto its own source (Codex as a whole; a Claude
+  memory's own slug), even after the original is gone; other machines render
+  it normally. `sync` and `reconcile` build their render sets in one place.
 - **Scope model:** tiers `global` / `project:<repo>`, plus `applies_to` narrowing
   axes (cwd globs, agents, hosts). The host axis fails closed for an unmapped
   machine, and host labels are config-declared, never compiled in.
