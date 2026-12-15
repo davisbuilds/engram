@@ -140,8 +140,9 @@ to the other harness; reconcile does.
 If native and canonical diverge, read both before deciding: `import <harness>
 --keep <name> --apply` settles in canonical's favor; `--refresh <name> --apply`
 deliberately takes the native content. Both are per-name decisions. Plain
-`sync` renders everything eligible, including onto native source locations, so
-prefer reconcile on the writer when adopting existing memory.
+`sync` and reconcile render the same sets and never render an imported memory
+onto its own native source, so a sync between reconciles changes nothing they
+disagree on.
 
 For Claude originals you deliberately want Engram to own, preview `migrate
 claude-code` and read [migration semantics](headless.md#migrate-adopt-what-canonical-already-supersedes).
@@ -190,6 +191,7 @@ by their harness; canonical is Engram's authority for its marked renders.
 | `<codex home>/memories/MEMORY.md` | Codex v1 consolidated Task Groups read by import |
 | `<codex home>/memories/extensions/engram/` | Engram's `instructions.md` and marked `notes/` for v1 consolidation |
 | `<codex home>/memories_v2/` | Codex-managed v2 store, reported in inventory |
+| `$XDG_STATE_HOME/engram/machine-id` | This machine's ID, recorded on each import; never in canonical |
 
 Correct canonical rather than editing Codex's generated notes. Claude shared
 renders also support an explicit reverse import (`import claude-code --shared`)
@@ -275,7 +277,21 @@ Keep one machine as the writer and let the others consume:
 - **A consumer** pulls fast-forward only and runs `sync --apply` for each working
   directory whose memories it needs. `sync` renders without importing, so the
   consumer never writes canonical. engram does not check the checkout, so keep
-  it free of local changes yourself.
+  it free of local changes yourself. A consumer renders every relevant
+  memory into all of its harnesses, including Codex-imported memories into its
+  Codex and Claude-imported project memories into its slug of the same name.
+  Only the writer, whose machine ID each import records, keeps a memory off its
+  own native source.
+
+The machine ID lives at `$XDG_STATE_HOME/engram/machine-id` (by default
+`~/.local/state/engram/machine-id`), outside the canonical store, and
+`engram config --json` reports it. A consumer that never imports has none. Do
+not copy the file between machines: two machines with one ID treat each
+other's imports as their own. If the writer loses it, the next applying import
+assigns a new ID and re-records every memory whose native still agrees; a
+memory whose original was already retired keeps the old ID and renders back
+onto its source as an ordinary render. Restore the file from backup to avoid
+that.
 
 On a consumer, a memory an agent writes natively stays on that machine, and an
 edit made in place to a Claude shared render is held (`sync` reports it as a

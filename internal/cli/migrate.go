@@ -73,8 +73,10 @@ func cmdMigrate(e *env, name string, args []string) int {
 	}
 	defer release()
 	warns := warnParseErrors(v.perrs)
+	dir := claudeMemoryDir(h.Home, s.claudeRoot)
 	rel := scope.RelevantFor(v.mems, s.claudeRoot, s.agentFor("claude"), s.host)
-	tgt := sync.ClaudeMigrateTarget{MemoryDir: claudeMemoryDir(h.Home, s.claudeRoot), Desired: rel}
+	desired := s.excludeSourceSlug(rel, filepath.Base(filepath.Dir(dir)))
+	tgt := sync.ClaudeMigrateTarget{MemoryDir: dir, Desired: desired, SourcedHere: without(rel, desired)}
 
 	base := map[string]any{"harness": harness, "apply": e.apply, "cwd": s.cwd}
 

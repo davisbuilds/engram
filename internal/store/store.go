@@ -172,6 +172,7 @@ func Diff(existing, cand *schema.CanonicalMemory) []string {
 	// WHY: The merge base differs whenever the content does; it is not a finding.
 	ep, cp := existing.Provenance, cand.Provenance
 	ep.ImportHash, cp.ImportHash, ep.ImportSource, cp.ImportSource = "", "", "", ""
+	ep.ImportMachine, cp.ImportMachine = "", ""
 	add(ep != cp, "provenance")
 	add(existing.Body != cand.Body, "body")
 	return out
@@ -214,6 +215,9 @@ func fillProvenance(stored, cand schema.Provenance) schema.Provenance {
 		out.ImportHash = cand.ImportHash
 		if cand.ImportSource != "" {
 			out.ImportSource = cand.ImportSource
+		}
+		if cand.ImportMachine != "" {
+			out.ImportMachine = cand.ImportMachine
 		}
 	}
 	return out

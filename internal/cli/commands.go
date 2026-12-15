@@ -15,6 +15,7 @@ import (
 	"github.com/davisbuilds/engram/internal/gitroot"
 	"github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/lock"
+	"github.com/davisbuilds/engram/internal/machine"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/schema"
 	"github.com/davisbuilds/engram/internal/scope"
@@ -143,6 +144,7 @@ type session struct {
 	claudeRoot    string
 	host          string
 	agentOverride string
+	machine       string
 }
 
 func (e *env) newSession() (*session, *RespError) {
@@ -166,7 +168,11 @@ func (e *env) newSession() (*session, *RespError) {
 	if root, ok := gitroot.Main(cwd); ok {
 		claudeRoot = root
 	}
-	return &session{cfg: cfg, cwd: cwd, claudeRoot: claudeRoot, host: e.resolveHost(cfg), agentOverride: e.agent}, nil
+	id, err := machine.Read()
+	if err != nil {
+		return nil, &RespError{Code: "machine_id", Message: err.Error()}
+	}
+	return &session{cfg: cfg, cwd: cwd, claudeRoot: claudeRoot, host: e.resolveHost(cfg), agentOverride: e.agent, machine: id}, nil
 }
 
 // agentFor returns the effective agent for scope filtering: an explicit --agent
@@ -225,23 +231,34 @@ func (s *session) targetsFrom(v canonView) ([]sync.Target, []string) {
 // targetsFor keeps the complete canonical view while optionally limiting the
 // destination harness. --agent changes relevance, not destination selection.
 func (s *session) targetsFor(v canonView, only string) ([]sync.Target, []string) {
-	mems, keepStale := v.mems, v.keepStale
-	warns := append([]string(nil), v.warns...)
+	targets, warns := s.renderTargets(v.mems, v.keepStale, only)
+	return targets, append(append([]string(nil), v.warns...), warns...)
+}
 
+// renderTargets builds a render target per enabled harness (or only the named
+// one) whose desired set leaves out the memories whose native originals that
+// target already holds, so no render echoes a memory back onto its source.
+// sync, audit, diff and reconcile all render through it, so a sync and a
+// reconcile never undo each other. The Codex destination excludes all Codex
+// imports across profiles. Claude keeps one store per project slug, so a
+// Claude-imported memory is left out of only the slug it came from: it still
+// reaches the shared target and other projects' slugs.
+func (s *session) renderTargets(mems []*schema.CanonicalMemory, keepStale bool, only string) ([]sync.Target, []string) {
 	var targets []sync.Target
+	var warns []string
 	if h := s.cfg.Harnesses[config.HarnessClaude]; h.Enabled() && (only == "" || only == config.HarnessClaude) {
 		agent := s.agentFor("claude")
+		dir := claudeMemoryDir(h.Home, s.claudeRoot)
 		rel, shared := s.claudeSplit(h, mems, agent, keepStale)
-		targets = append(targets, sync.ClaudeTarget{
-			MemoryDir: claudeMemoryDir(h.Home, s.claudeRoot), Desired: rel, KeepStale: keepStale,
-		}, shared)
+		rel = s.excludeSourceSlug(rel, filepath.Base(filepath.Dir(dir)))
+		targets = append(targets, sync.ClaudeTarget{MemoryDir: dir, Desired: rel, KeepStale: keepStale}, shared)
 		warns = append(warns, harnessWarnings(harness.CheckClaude(h.Home, true))...)
 	} else if only == "" || only == config.HarnessClaude {
 		warns = append(warns, s.skippedNote(config.HarnessClaude))
 	}
 	if h := s.cfg.Harnesses[config.HarnessCodex]; h.Enabled() && (only == "" || only == config.HarnessCodex) {
 		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
-		rel := view.RelevantFor(mems)
+		rel := s.excludeOrigin(view.RelevantFor(mems), config.HarnessCodex)
 		targets = append(targets, sync.CodexTarget{
 			CodexHome: h.Home, ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
 			InView: codexInView(mems, view),

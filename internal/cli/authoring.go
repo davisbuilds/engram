@@ -81,7 +81,7 @@ func cmdRemember(e *env, name string, args []string) int {
 	// WHY: The merge base is import's to record; an authored memory never carries
 	// one, so remember cannot fast-forward past a differing memory (see
 	// store.Plan) and still needs --force to overwrite it.
-	m.Provenance.ImportHash, m.Provenance.ImportSource = "", ""
+	m.Provenance.ImportHash, m.Provenance.ImportSource, m.Provenance.ImportMachine = "", "", ""
 	if err := m.Validate(); err != nil {
 		e.emit(name, false, nil, nil, &RespError{Code: "invalid_memory", Message: err.Error()}, nil)
 		return exitUsage
@@ -275,6 +275,10 @@ func cmdImport(e *env, name string, args []string) int {
 	}
 	if err != nil {
 		e.emit(name, false, nil, nil, &RespError{Code: "import", Message: err.Error()}, nil)
+		return exitError
+	}
+	if rerr := s.stampImports(res.Memories, e.apply); rerr != nil {
+		e.emit(name, false, nil, nil, rerr, nil)
 		return exitError
 	}
 
@@ -479,6 +483,9 @@ func cmdImport(e *env, name string, args []string) int {
 				kept.Provenance.ImportHash = m.Provenance.ImportHash
 				if m.Provenance.ImportSource != "" {
 					kept.Provenance.ImportSource = m.Provenance.ImportSource
+				}
+				if m.Provenance.ImportMachine != "" {
+					kept.Provenance.ImportMachine = m.Provenance.ImportMachine
 				}
 				if _, rerr := store.Replace(s.cfg.CanonicalRoot, &kept); rerr != nil {
 					e.emit(name, false, base, nil, &RespError{Code: "save", Message: rerr.Error()}, nil)

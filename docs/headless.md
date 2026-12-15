@@ -92,11 +92,14 @@ the agent to reconcile. Adopt/ambiguous/skip classifications are surfaced in
 
 ## Migrate: adopt what canonical already supersedes
 
-When engram is pointed at a harness that already holds the hand-authored memory
-it was imported from, a plain `sync` would duplicate normalized-name lessons and
-conflict on same-named ones. `migrate` converts those originals to engram-owned
-in place — deterministically (provenance/slug-equality) and only when the body is
-identical, so nothing hand-authored is lost.
+A slug can hold a hand-authored copy of a canonical memory that came from
+somewhere else (authored with `remember`, or imported from another project or
+harness). A plain `sync` would duplicate a normalized-name copy and conflict on
+a same-named one. `migrate` converts those originals to engram-owned in place —
+deterministically (provenance/slug-equality) and only when the body is
+identical, so nothing hand-authored is lost. On the machine that imported it, a
+memory imported from the slug itself is never rendered back into it, so
+`migrate` leaves its original native there.
 
 ```
 engram migrate claude-code --json          # dry-run: classify adopt/diverged/ambiguous/skip

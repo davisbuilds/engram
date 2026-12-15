@@ -101,8 +101,9 @@ func TestCodexDualStoreRetainsV1CandidatesAndScopesAbsence(t *testing.T) {
 			t.Fatalf("dual-store collision bound a merge base: %v", row)
 		}
 	}
+	canonFile(t, canon, "portable-lesson", "manual", "", "portable\n")
 	before := inventorySnapshot(t, root)
-	code, env = runEnvelope(t, append([]string{"sync", "--name", "example", "--harness", "codex", "--apply"}, args...)...)
+	code, env = runEnvelope(t, append([]string{"sync", "--name", "portable-lesson", "--harness", "codex", "--apply"}, args...)...)
 	notes := filepath.Join(codex, "memories", "extensions", "engram", "notes")
 	if files, err := os.ReadDir(notes); code != exitOK || err != nil || len(files) != 1 {
 		t.Fatalf("dual-store sync did not preserve v1 delivery: %v, %v, %v", env, files, err)

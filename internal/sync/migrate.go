@@ -68,9 +68,22 @@ func (r MigrateResult) MarshalJSON() ([]byte, error) {
 // ClaudeMigrateTarget adopts hand-authored Claude memory files that canonical
 // provably supersedes, converting them to engram-owned in place. Desired is the
 // scope-filtered canonical set for this slug (the same set sync would render).
+// SourcedHere holds the relevant memories imported from this slug, which sync
+// leaves to their native originals, so a file matching one is skipped.
 type ClaudeMigrateTarget struct {
-	MemoryDir string
-	Desired   []*schema.CanonicalMemory
+	MemoryDir   string
+	Desired     []*schema.CanonicalMemory
+	SourcedHere []*schema.CanonicalMemory
+}
+
+func (t ClaudeMigrateTarget) sourcedMatch(c *candidate) string {
+	importName := nativeImportName(c.content, c.base)
+	for _, m := range t.SourcedHere {
+		if matchesMemory(m, c.base, importName) {
+			return m.Name
+		}
+	}
+	return ""
 }
 
 // candidate is one unmarked file plus the canonical memories it matches.
@@ -116,7 +129,10 @@ func (t ClaudeMigrateTarget) Plan() ([]MigrateAction, error) {
 
 	var actions []MigrateAction
 	for base, c := range cands {
+		sourced := t.sourcedMatch(c)
 		switch {
+		case sourced != "":
+			actions = append(actions, MigrateAction{Kind: Skip, Source: base, Path: c.path, Reason: "canonical " + sourced + " was imported from this slug, so this file stays its native original"})
 		case len(c.matches) == 0:
 			actions = append(actions, MigrateAction{Kind: Skip, Source: base, Path: c.path, Reason: "no canonical memory supersedes this file"})
 		case len(c.matches) > 1:
