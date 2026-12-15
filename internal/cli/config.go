@@ -5,6 +5,7 @@ import (
 
 	"github.com/davisbuilds/engram/internal/config"
 	"github.com/davisbuilds/engram/internal/harness"
+	"github.com/davisbuilds/engram/internal/machine"
 )
 
 // cmdConfig reports the resolved configuration and a per-harness readiness
@@ -35,6 +36,11 @@ func cmdConfig(e *env, name string, _ []string) int {
 	if !canonExists {
 		warns = append(warns, "canonical_root "+cfg.CanonicalRoot+" does not exist yet (engram creates it on first write)")
 	}
+	machineID, merr := machine.Read()
+	if merr != nil {
+		warns = append(warns, "machine_id: "+merr.Error())
+	}
+	machinePath, _ := machine.Path()
 	anyReady := false
 	for _, r := range reports {
 		if r.Ready {
@@ -49,6 +55,8 @@ func cmdConfig(e *env, name string, _ []string) int {
 		"canonical_root":        cfg.CanonicalRoot,
 		"canonical_root_exists": canonExists,
 		"claude_shared_index":   claudeH.SharesIndex(),
+		"machine_id":            machineID,
+		"machine_id_path":       machinePath,
 		"harnesses":             reports,
 	}, warns, nil, nil)
 	return exitOK

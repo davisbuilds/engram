@@ -89,6 +89,12 @@ type Provenance struct {
 	// ImportSource names the native the merge base was taken from, precisely
 	// enough to tell two same-named natives apart (Claude: <project slug>/<file>).
 	ImportSource string `yaml:"import_source,omitempty" json:"import_source,omitempty"`
+	// ImportMachine is the machine ID (see package machine) of the machine the
+	// merge base was imported on: the one that holds the native original. Render
+	// never puts the memory back onto its source harness there, and renders it
+	// normally everywhere else. Empty for authored memories and for imports
+	// recorded before the field existed.
+	ImportMachine string `yaml:"import_machine,omitempty" json:"import_machine,omitempty"`
 }
 
 // NativeHash fingerprints the fields a native source authors (description,

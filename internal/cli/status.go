@@ -300,7 +300,7 @@ func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, 
 	if !h.Enabled {
 		return "harness_disabled"
 	}
-	if h.Harness == config.HarnessCodex && originHarness(m) == config.HarnessCodex {
+	if h.Harness == config.HarnessCodex && originHarness(m) == config.HarnessCodex && s.importedHere(m) {
 		return "source_suppressed"
 	}
 	suppressed := false
@@ -313,7 +313,7 @@ func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, 
 			if cfg.SharesIndex() && scope.IsShared(m, view.Agent, view.Host) {
 				return "missing_render"
 			}
-			if len(excludeSourceSlug([]*schema.CanonicalMemory{m}, filepath.Base(filepath.Dir(claudeMemoryDir(cfg.Home, view.Cwd))))) == 0 {
+			if len(s.excludeSourceSlug([]*schema.CanonicalMemory{m}, filepath.Base(filepath.Dir(claudeMemoryDir(cfg.Home, view.Cwd))))) == 0 {
 				suppressed = true
 				continue
 			}

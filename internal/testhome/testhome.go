@@ -6,6 +6,8 @@
 // an applying sync deletes engram-owned notes as STALE. Every test package runs
 // under Main, so the real home is unreachable, and any file a test writes into
 // the sandbox fails the run: that write would have landed in the real home.
+// XDG_STATE_HOME, where an importing test assigns the machine ID, points at a
+// separate temporary directory that may hold files.
 package testhome
 
 import (
@@ -30,6 +32,12 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer func() { _ = os.RemoveAll(sandbox) }()
+	state, err := os.MkdirTemp("", "engram-teststate-*")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "testhome:", err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(state) }()
 
 	home := filepath.Join(sandbox, "home")
 	xdg := filepath.Join(sandbox, "xdg")
@@ -39,7 +47,7 @@ func run(m *testing.M) int {
 			return 1
 		}
 	}
-	for k, v := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": xdg} {
+	for k, v := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": xdg, "XDG_STATE_HOME": state} {
 		if err := os.Setenv(k, v); err != nil {
 			fmt.Fprintln(os.Stderr, "testhome:", err)
 			return 1

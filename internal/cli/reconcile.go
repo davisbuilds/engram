@@ -9,6 +9,7 @@ import (
 	"github.com/davisbuilds/engram/internal/discover"
 	"github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/importer"
+	"github.com/davisbuilds/engram/internal/machine"
 	"github.com/davisbuilds/engram/internal/review"
 	"github.com/davisbuilds/engram/internal/schema"
 	"github.com/davisbuilds/engram/internal/store"
@@ -37,6 +38,12 @@ func cmdReconcile(e *env, name string, _ []string) int {
 	if ierr != nil {
 		e.emit(name, false, nil, warns, ierr, nil)
 		return exitError
+	}
+	for _, g := range imports {
+		if ierr := s.stampImports(g.result.Memories, e.apply); ierr != nil {
+			e.emit(name, false, nil, warns, ierr, nil)
+			return exitError
+		}
 	}
 	root := s.cfg.CanonicalRoot
 	if e.apply && e.beforeApplyLock != nil {
@@ -384,12 +391,12 @@ func (s *session) gatherImports() ([]importGather, []string, *RespError) {
 	return out, warns, nil
 }
 
-// excludeOrigin drops memories imported from the given harness, so they are not
-// propagated back onto their own native originals.
-func excludeOrigin(mems []*schema.CanonicalMemory, harnessName string) []*schema.CanonicalMemory {
+// excludeOrigin drops memories imported from the given harness on this
+// machine, so they are not propagated back onto their own native originals.
+func (s *session) excludeOrigin(mems []*schema.CanonicalMemory, harnessName string) []*schema.CanonicalMemory {
 	out := mems[:0:0]
 	for _, m := range mems {
-		if originHarness(m) == harnessName {
+		if originHarness(m) == harnessName && s.importedHere(m) {
 			continue
 		}
 		out = append(out, m)
@@ -398,12 +405,13 @@ func excludeOrigin(mems []*schema.CanonicalMemory, harnessName string) []*schema
 }
 
 // excludeSourceSlug drops the Claude-imported memories whose original lives in
-// the given project slug (the slug in provenance.import_source). One with no
-// recorded source could have come from any slug, so it is dropped too.
-func excludeSourceSlug(mems []*schema.CanonicalMemory, slug string) []*schema.CanonicalMemory {
+// the given project slug on this machine (the slug in
+// provenance.import_source). One with no recorded source could have come from
+// any slug, so it is dropped too.
+func (s *session) excludeSourceSlug(mems []*schema.CanonicalMemory, slug string) []*schema.CanonicalMemory {
 	out := mems[:0:0]
 	for _, m := range mems {
-		if originHarness(m) == config.HarnessClaude {
+		if originHarness(m) == config.HarnessClaude && s.importedHere(m) {
 			src, _, _ := strings.Cut(m.Provenance.ImportSource, "/")
 			if src == "" || src == slug {
 				continue
@@ -412,6 +420,37 @@ func excludeSourceSlug(mems []*schema.CanonicalMemory, slug string) []*schema.Ca
 		out = append(out, m)
 	}
 	return out
+}
+
+const unassignedMachine = "unassigned"
+
+// importedHere reports whether m was imported on this machine, which holds its
+// native original whether or not that original still exists. A record without
+// an import machine predates the field and counts as this machine's, as every
+// record did before it.
+func (s *session) importedHere(m *schema.CanonicalMemory) bool {
+	return m.Provenance.ImportMachine == "" || m.Provenance.ImportMachine == s.machine
+}
+
+// stampImports records this machine on each import candidate. An apply assigns
+// the machine ID if this machine has none; a dry run, which writes nothing,
+// stands in a placeholder that the session also takes as its own.
+func (s *session) stampImports(mems []*schema.CanonicalMemory, apply bool) *RespError {
+	if s.machine == "" {
+		if !apply {
+			s.machine = unassignedMachine
+		} else {
+			id, err := machine.Ensure()
+			if err != nil {
+				return &RespError{Code: "machine_id", Message: err.Error()}
+			}
+			s.machine = id
+		}
+	}
+	for _, m := range mems {
+		m.Provenance.ImportMachine = s.machine
+	}
+	return nil
 }
 
 // without returns the memories in all that are not in some.

@@ -15,6 +15,7 @@ import (
 	"github.com/davisbuilds/engram/internal/gitroot"
 	"github.com/davisbuilds/engram/internal/harness"
 	"github.com/davisbuilds/engram/internal/lock"
+	"github.com/davisbuilds/engram/internal/machine"
 	"github.com/davisbuilds/engram/internal/marker"
 	"github.com/davisbuilds/engram/internal/schema"
 	"github.com/davisbuilds/engram/internal/scope"
@@ -143,6 +144,7 @@ type session struct {
 	claudeRoot    string
 	host          string
 	agentOverride string
+	machine       string
 }
 
 func (e *env) newSession() (*session, *RespError) {
@@ -166,7 +168,11 @@ func (e *env) newSession() (*session, *RespError) {
 	if root, ok := gitroot.Main(cwd); ok {
 		claudeRoot = root
 	}
-	return &session{cfg: cfg, cwd: cwd, claudeRoot: claudeRoot, host: e.resolveHost(cfg), agentOverride: e.agent}, nil
+	id, err := machine.Read()
+	if err != nil {
+		return nil, &RespError{Code: "machine_id", Message: err.Error()}
+	}
+	return &session{cfg: cfg, cwd: cwd, claudeRoot: claudeRoot, host: e.resolveHost(cfg), agentOverride: e.agent, machine: id}, nil
 }
 
 // agentFor returns the effective agent for scope filtering: an explicit --agent
@@ -244,7 +250,7 @@ func (s *session) renderTargets(mems []*schema.CanonicalMemory, keepStale bool, 
 		agent := s.agentFor("claude")
 		dir := claudeMemoryDir(h.Home, s.claudeRoot)
 		rel, shared := s.claudeSplit(h, mems, agent, keepStale)
-		rel = excludeSourceSlug(rel, filepath.Base(filepath.Dir(dir)))
+		rel = s.excludeSourceSlug(rel, filepath.Base(filepath.Dir(dir)))
 		targets = append(targets, sync.ClaudeTarget{MemoryDir: dir, Desired: rel, KeepStale: keepStale}, shared)
 		warns = append(warns, harnessWarnings(harness.CheckClaude(h.Home, true))...)
 	} else if only == "" || only == config.HarnessClaude {
@@ -252,7 +258,7 @@ func (s *session) renderTargets(mems []*schema.CanonicalMemory, keepStale bool, 
 	}
 	if h := s.cfg.Harnesses[config.HarnessCodex]; h.Enabled() && (only == "" || only == config.HarnessCodex) {
 		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
-		rel := excludeOrigin(view.RelevantFor(mems), config.HarnessCodex)
+		rel := s.excludeOrigin(view.RelevantFor(mems), config.HarnessCodex)
 		targets = append(targets, sync.CodexTarget{
 			CodexHome: h.Home, ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
 			InView: codexInView(mems, view),
