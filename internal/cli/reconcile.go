@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/davisbuilds/engram/internal/config"
 	"github.com/davisbuilds/engram/internal/discover"
@@ -12,7 +11,6 @@ import (
 	"github.com/davisbuilds/engram/internal/importer"
 	"github.com/davisbuilds/engram/internal/review"
 	"github.com/davisbuilds/engram/internal/schema"
-	"github.com/davisbuilds/engram/internal/scope"
 	"github.com/davisbuilds/engram/internal/store"
 	"github.com/davisbuilds/engram/internal/sync"
 	"github.com/davisbuilds/engram/internal/tombstone"
@@ -164,7 +162,7 @@ func cmdReconcile(e *env, name string, _ []string) int {
 		return conflictNextSteps(rest)
 	}
 
-	targets, twarns := s.enricherTargets(merged, canonical.keepStale)
+	targets, twarns := s.renderTargets(merged, canonical.keepStale, "")
 	warns = append(warns, twarns...)
 	e.at(hookSnapshot)
 	syncEntries := make([]map[string]any, 0, len(targets))
@@ -386,42 +384,6 @@ func (s *session) gatherImports() ([]importGather, []string, *RespError) {
 	return out, warns, nil
 }
 
-// enricherTargets builds a render target per enabled harness whose desired set
-// leaves out the memories whose native originals that target already holds, so
-// reconcile propagates lessons without echoing one back onto its source. The
-// Codex destination excludes all Codex imports across profiles. Claude
-// keeps one store per project slug, so a Claude-imported memory is left out of
-// only the slug it came from: it still reaches the shared target and other
-// projects' slugs. (Plain `sync` renders everything; the origin filter is a
-// reconcile-specific enricher policy, right for the same-machine case
-// reconcile serves.)
-func (s *session) enricherTargets(mems []*schema.CanonicalMemory, keepStale bool) ([]sync.Target, []string) {
-	var targets []sync.Target
-	var warns []string
-	if h := s.cfg.Harnesses[config.HarnessClaude]; h.Enabled() {
-		agent := s.agentFor("claude")
-		dir := claudeMemoryDir(h.Home, s.claudeRoot)
-		rel, shared := s.claudeSplit(h, mems, agent, keepStale)
-		rel = excludeSourceSlug(rel, filepath.Base(filepath.Dir(dir)))
-		targets = append(targets, sync.ClaudeTarget{MemoryDir: dir, Desired: rel, KeepStale: keepStale}, shared)
-		warns = append(warns, harnessWarnings(harness.CheckClaude(h.Home, true))...)
-	} else {
-		warns = append(warns, s.skippedNote(config.HarnessClaude))
-	}
-	if h := s.cfg.Harnesses[config.HarnessCodex]; h.Enabled() {
-		view := scope.RepositoryView(s.cwd, s.agentFor("codex"), s.host)
-		rel := excludeOrigin(view.RelevantFor(mems), config.HarnessCodex)
-		targets = append(targets, sync.CodexTarget{
-			CodexHome: h.Home, ExtensionDir: codexExtDir(h.Home), Desired: rel, Now: time.Now, KeepStale: keepStale,
-			InView: codexInView(mems, view),
-		})
-		warns = append(warns, harnessWarnings(harness.CheckCodex(h.Home, true))...)
-	} else {
-		warns = append(warns, s.skippedNote(config.HarnessCodex))
-	}
-	return targets, warns
-}
-
 // excludeOrigin drops memories imported from the given harness, so they are not
 // propagated back onto their own native originals.
 func excludeOrigin(mems []*schema.CanonicalMemory, harnessName string) []*schema.CanonicalMemory {
@@ -448,6 +410,21 @@ func excludeSourceSlug(mems []*schema.CanonicalMemory, slug string) []*schema.Ca
 			}
 		}
 		out = append(out, m)
+	}
+	return out
+}
+
+// without returns the memories in all that are not in some.
+func without(all, some []*schema.CanonicalMemory) []*schema.CanonicalMemory {
+	kept := make(map[*schema.CanonicalMemory]bool, len(some))
+	for _, m := range some {
+		kept[m] = true
+	}
+	var out []*schema.CanonicalMemory
+	for _, m := range all {
+		if !kept[m] {
+			out = append(out, m)
+		}
 	}
 	return out
 }

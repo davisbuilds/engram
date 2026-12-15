@@ -291,7 +291,7 @@ func (h *harnessInventory) views(s *session) []scope.View {
 	return views
 }
 
-// Reasons describe the writer's reconcile policy, not plain sync, and only the
+// Reasons describe the render policy sync and reconcile share, and only the
 // reported scope contexts. They never assert that a harness consumed a render.
 func (h *harnessInventory) absenceReason(m *schema.CanonicalMemory, s *session, canonicalComplete bool, views []scope.View) string {
 	if !h.Complete || !canonicalComplete || h.partialNative {

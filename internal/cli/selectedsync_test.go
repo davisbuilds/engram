@@ -217,7 +217,7 @@ func TestSelectedSyncDryRunDoesNotWrite(t *testing.T) {
 }
 
 func TestSelectedSyncValidatesEntireBatchBeforeWriting(t *testing.T) {
-	for _, kind := range []string{"unknown", "malformed", "duplicate", "project", "cwd", "agent", "host", "disabled", "forgotten", "missing-root"} {
+	for _, kind := range []string{"unknown", "malformed", "duplicate", "project", "cwd", "agent", "host", "source", "disabled", "forgotten", "missing-root"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newSelectedSyncFixture(t, "shared")
 			name, want := "blocked", "unknown_memory"
@@ -244,6 +244,9 @@ func TestSelectedSyncValidatesEntireBatchBeforeWriting(t *testing.T) {
 					body = strings.Replace(body, "provenance:", "applies_to:\n  hosts: [elsewhere]\nprovenance:", 1)
 				}
 				writeFile(t, path, body)
+				want = "out_of_scope"
+			case "source":
+				writeFile(t, path, strings.Replace(selectedSyncMemory(name, "global", "old"), "origin: fixture-author", "origin: import:codex", 1))
 				want = "out_of_scope"
 			case "disabled":
 				name, want = "selected", "harness_disabled"
