@@ -110,7 +110,8 @@ func writeMemory(path string, m *schema.CanonicalMemory) error {
 // candidate and existing records a merge base (provenance.import_hash): then a
 // candidate matching the base is CanonicalAhead (canonical moved; its content
 // is kept, and the returned copy records the candidate's import machine when
-// stored lacks or differs from it), and a stored memory matching it fast-forwards to the candidate's
+// stored lacks or differs from it), and a stored memory matching it
+// fast-forwards to the candidate's
 // description, type and body (Updated), keeping canonical's own fields.
 func Plan(existing, cand *schema.CanonicalMemory) (Outcome, *schema.CanonicalMemory) {
 	if existing == nil {

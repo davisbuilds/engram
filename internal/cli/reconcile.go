@@ -245,9 +245,6 @@ func claimRefused(msg string) *RespError {
 	return &RespError{Code: "claim_refused", Message: msg}
 }
 
-// claimPrecondition refuses a legacy-import claim unless canonical shows this
-// machine as its only importer: some record carries this machine's ID and
-// none carries another's.
 func claimPrecondition(mems []*schema.CanonicalMemory, id string) *RespError {
 	ours := false
 	for _, m := range mems {
@@ -265,9 +262,6 @@ func claimPrecondition(mems []*schema.CanonicalMemory, id string) *RespError {
 	return nil
 }
 
-// claimLegacyImports records this machine on every imported memory that has
-// no import machine, whose native original may be gone. An apply writes each
-// one; a dry run only reports them.
 func (s *session) claimLegacyImports(root string, mems []*schema.CanonicalMemory, apply bool) ([]map[string]string, *RespError) {
 	var out []map[string]string
 	for _, m := range mems {

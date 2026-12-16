@@ -178,9 +178,6 @@ func TestPlanTellsProjectsApartByImportSource(t *testing.T) {
 	}
 }
 
-// A curated memory whose native still matches the base was imported on the
-// machine that holds that native, so canonical_ahead records the machine
-// while keeping canonical's content.
 func TestSaveRecordsTheImportMachineOnACanonicalAheadMemory(t *testing.T) {
 	root := t.TempDir()
 	s := stored("original\n")
