@@ -112,17 +112,18 @@ type command struct {
 }
 
 var (
-	noArgs      = &argSpec{}
-	syncArgs    = &argSpec{values: []string{"--name", "--harness"}}
-	harnessArg  = &argSpec{positionals: 1}
-	shareArgs   = &argSpec{positionals: 1, values: []string{"--to", "--applies-cwd"}, bools: []string{"--any-cwd"}}
-	importArgs  = &argSpec{positionals: 1, values: []string{"--refresh", "--keep"}, bools: []string{"--all", "--shared"}}
-	curateArgs  = &argSpec{values: []string{"--harness", "--model", "--effort", "--timeout", "--save-plan", "--plan", "--proposal"}}
-	detachArgs  = &argSpec{positionals: anyPositionals}
-	migrateArgs = &argSpec{positionals: 1, bools: []string{"--shared"}}
-	forgetArgs  = &argSpec{positionals: anyPositionals, values: []string{"--reason", "--successor"}, bools: []string{"--restore"}}
-	statusArgs  = &argSpec{bools: []string{"--all-projects", "--stats"}}
-	diffArgs    = &argSpec{values: []string{"--native", "--name", "--source-name"}, bools: []string{"--shared"}}
+	noArgs        = &argSpec{}
+	syncArgs      = &argSpec{values: []string{"--name", "--harness"}}
+	harnessArg    = &argSpec{positionals: 1}
+	shareArgs     = &argSpec{positionals: 1, values: []string{"--to", "--applies-cwd"}, bools: []string{"--any-cwd"}}
+	importArgs    = &argSpec{positionals: 1, values: []string{"--refresh", "--keep"}, bools: []string{"--all", "--shared"}}
+	curateArgs    = &argSpec{values: []string{"--harness", "--model", "--effort", "--timeout", "--save-plan", "--plan", "--proposal"}}
+	detachArgs    = &argSpec{positionals: anyPositionals}
+	migrateArgs   = &argSpec{positionals: 1, bools: []string{"--shared"}}
+	forgetArgs    = &argSpec{positionals: anyPositionals, values: []string{"--reason", "--successor"}, bools: []string{"--restore"}}
+	statusArgs    = &argSpec{bools: []string{"--all-projects", "--stats"}}
+	reconcileArgs = &argSpec{bools: []string{"--claim-legacy-imports"}}
+	diffArgs      = &argSpec{values: []string{"--native", "--name", "--source-name"}, bools: []string{"--shared"}}
 )
 
 // commands returns the full subcommand table. The table is the single source of
@@ -136,7 +137,7 @@ func commands() []command {
 		{"detach", "Stop tracking an imported memory's source, so a kept orphan is no longer reported (dry-run; --apply).", detachArgs, cmdDetach},
 		{"forget", "Retire canonical memories: tombstone them so import never re-creates them, and remove their renders (dry-run; --apply; --restore undoes).", forgetArgs, cmdForget},
 		{"migrate", "Adopt hand-authored native memory canonical supersedes, in place (dry-run; --apply). Claude Code only.", migrateArgs, cmdMigrate},
-		{"reconcile", "Cross-harness one-shot: import every harness → review leads → sync back (dry-run; --apply). Enricher flow in one command.", noArgs, cmdReconcile},
+		{"reconcile", "Cross-harness one-shot: import every harness → review leads → sync back (dry-run; --apply). Enricher flow in one command. --claim-legacy-imports records this machine on imports that predate import_machine (writer only).", reconcileArgs, cmdReconcile},
 		{"discover", "Parse and list every canonical memory, with parse errors.", noArgs, cmdDiscover},
 		{"status", "Inventory canonical, native memories and owned renders without writing; --stats adds stored text volume, timestamps and reference checks.", statusArgs, cmdStatus},
 		{"list", "List memories relevant to a given cwd / agent / host.", noArgs, cmdList},

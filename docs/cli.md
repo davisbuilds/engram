@@ -117,6 +117,8 @@ engram [global flags] <command> [args]
                  the harnesses, never back onto a memory's own source
                  (dry-run; --apply to write). The enricher
                  flow in one command; curate stays a separate, explicit step.
+                 --claim-legacy-imports records the writer as the import
+                 machine of imports that predate the field.
     curate       Run a headless agent over the corpus, or validate supplied
                  operations with --proposal <file|-> without running an agent;
                  the default headless mode proposes
@@ -289,7 +291,10 @@ not harness support, readiness, installation elsewhere or consumption.
   ID engram assigns on the first applying import and keeps outside the
   canonical store (see `config`). A record without one predates the field and
   is treated as this machine's, as before; the next import on the origin
-  machine records it while the native still agrees with canonical. An earlier
+  machine records it while the native is still there and agrees with
+  canonical's merge base (`unchanged`, `updated` or `canonical_ahead`). A
+  record whose native is gone, or that conflicts, keeps none until
+  `reconcile --claim-legacy-imports` claims it. An earlier
   render left in its own source is removed as `STALE`. `audit` and `diff`
   report the same sets.
   `STALE` removal is held back (with a warning) whenever the canonical view may
@@ -382,8 +387,10 @@ not harness support, readiness, installation elsewhere or consumption.
   they differ: a native edited since, with canonical untouched, **fast-forwards**
   — `updated`, with `differs` naming the fields taken; canonical keeps its own
   scope, `applies_to` and `related`. A canonical edited since (a curated merge,
-  a hand edit) with the native untouched is `canonical_ahead`: nothing is written
-  and it is not a conflict. Only an edit on both sides, or a memory with no base
+  a hand edit) with the native untouched is `canonical_ahead`: canonical's
+  content is kept and it is not a conflict. The only write is
+  `provenance.import_machine`, recorded when it is missing or names another
+  machine, because the native that agrees with the base is on this machine. Only an edit on both sides, or a memory with no base
   yet, is a `conflict`. The base belongs to one native source (the same origin
   and source file, recorded with its project as `provenance.import_source`): a same-named native from another file or harness, or a name
   two natives in one import both claim, gets no merge-base treatment and
@@ -593,6 +600,24 @@ not harness support, readiness, installation elsewhere or consumption.
   carries the same `forgotten` rows, `orphaned` list and `collisions` as `import`.
   Reconcile exits `3` for import conflicts or invalid candidates, held shared
   edits, or propagation conflicts.
+  **`--claim-legacy-imports`** is a one-time migration step for the writer. An
+  imported memory recorded before `provenance.import_machine` existed counts as
+  the origin machine's on every machine, so a consumer keeps it off its source
+  harness. Import records the machine only while the native is still there, so
+  a record whose native was retired (a deleted Claude file, a re-consolidated
+  Codex Task Group) or that still conflicts keeps none. The flag records this
+  machine on every remaining `import:*` record without one, after this run's
+  imports; it never touches authored or detached memories. `data.claimed_imports`
+  lists each record as `{name, harness}`, sorted by name: the records a dry run
+  would stamp, or that `--apply` stamped (`[]` when none). Renders on this
+  machine do not change, since an unstamped record already counted as its own;
+  consumers render the claimed records after their next pull. Before importing,
+  it exits `2` with `claim_refused` unless canonical shows this machine as the
+  only importer: this machine must have a machine ID, at least one canonical
+  record must carry it, and none may carry another machine's. Run it only on
+  the single writer that imported those records; never on a consumer, and
+  never in a setup where more than one machine has imported, since engram
+  cannot tell which of them held a retired original.
 - **`forget <name>...`** — retires canonical memories deterministically. Every
   name must exist, or the batch stops before any write (exit `2`,
   `unknown_memory`). Under `--apply`, each memory is tombstoned, then its file

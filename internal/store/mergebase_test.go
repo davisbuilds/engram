@@ -177,3 +177,30 @@ func TestPlanTellsProjectsApartByImportSource(t *testing.T) {
 		t.Errorf("Plan = %s, want conflict", out)
 	}
 }
+
+func TestSaveRecordsTheImportMachineOnACanonicalAheadMemory(t *testing.T) {
+	root := t.TempDir()
+	s := stored("original\n")
+	base := s.Provenance.ImportHash
+	s.Body = "curated\n"
+	s.Provenance.ImportHash = base
+	if _, _, err := Save(root, s, true); err != nil {
+		t.Fatal(err)
+	}
+	c := imported("original\n")
+	c.Provenance.ImportMachine = "0123456789abcdef0123456789abcdef"
+	out, planned := Plan(s, c)
+	if out != CanonicalAhead || planned.Body != "curated\n" || planned.Provenance.ImportMachine != c.Provenance.ImportMachine {
+		t.Errorf("Plan = %s with %+v, want canonical_ahead keeping canonical's body and recording the machine", out, planned)
+	}
+	if out, _, err := Save(root, c, false); err != nil || out != CanonicalAhead {
+		t.Fatalf("Save = %s, %v; want canonical_ahead", out, err)
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "lesson.md"))
+	if !strings.Contains(string(got), "curated") || !strings.Contains(string(got), "import_machine: "+c.Provenance.ImportMachine) {
+		t.Errorf("canonical_ahead must keep canonical's content and record the machine:\n%s", got)
+	}
+	if out, _, _ := Save(root, c, false); out != CanonicalAhead {
+		t.Errorf("second Save = %s, want canonical_ahead", out)
+	}
+}
