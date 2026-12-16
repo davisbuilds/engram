@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/davisbuilds/engram/compare/v0.9.0...v0.10.0) (2026-12-16)
+
+
+### Features
+
+* claim legacy imports on the writer and stamp curated ones ([#109](https://github.com/davisbuilds/engram/issues/109)) ([2c0d5d4](https://github.com/davisbuilds/engram/commit/2c0d5d40937a08be0ef7a55c5180c0229c83c47d))
+
 ## [0.9.0](https://github.com/davisbuilds/engram/compare/v0.8.5...v0.9.0) (2026-12-15)
 
 
