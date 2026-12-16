@@ -288,7 +288,7 @@ The machine ID lives at `$XDG_STATE_HOME/engram/machine-id` (by default
 `engram config --json` reports it. A consumer that never imports has none. Do
 not copy the file between machines: two machines with one ID treat each
 other's imports as their own. If the writer loses it, the next applying import
-assigns a new ID and re-records every memory whose native still agrees; a
+assigns a new ID and re-records every memory whose native is still there; a
 memory whose original was already retired keeps the old ID and renders back
 onto its source as an ordinary render. Restore the file from backup to avoid
 that.
@@ -302,3 +302,26 @@ grant `Edit` only on the writer, where an in-place edit is imported.
 A memory meant for some machines only uses `applies_to.hosts`, with each machine
 mapped to a host label under `hosts:` in its config (see `cli.md`). The host axis
 fails closed, so a machine with no label renders no host-narrowed memory.
+
+### Upgrading a writer from a release without import machines
+
+Imports recorded before `provenance.import_machine` existed carry no machine,
+and every machine treats them as its own, so consumers keep them off their
+source harness. On the writer, the first applying `reconcile` (or `import`)
+records the machine on each such record whose native is still there and
+agrees with canonical's merge base, curated `canonical_ahead` records
+included. Records whose native was already retired, and any still in
+conflict, keep none. Claim them once, on the writer, after that reconcile:
+
+```bash
+engram reconcile --claim-legacy-imports --json           # dry run: data.claimed_imports
+engram reconcile --claim-legacy-imports --apply --json   # record this machine on them
+```
+
+Review the dry run's list, then apply and commit. Consumers render the claimed
+records after their next pull and `sync --apply`. Don't run it on a consumer,
+or where more than one machine has imported: a retired original cannot say
+which machine held it, and a wrong claim renders the memory back onto that
+machine's source. engram refuses (`claim_refused`) when this machine has no ID,
+when no canonical record carries its ID, or when any record carries another
+machine's.

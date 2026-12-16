@@ -105,19 +105,6 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
 
 ## CLI contract
 
-- **Stamp legacy records whose native already left.** Decided 2026-12-15:
-  `sync` and `reconcile` keep a memory off its source harness only on the
-  machine that imported it (`provenance.import_machine`), whether or not the
-  original still exists. Every other machine renders it normally. The
-  rejected alternative was to skip only while the original file exists,
-  which would bring back renamed Codex groups and deleted Claude memories. A
-  record imported before the field existed counts as the origin machine's
-  everywhere. It gets the field at the next import on the writer that finds
-  its native in agreement. A record whose native was retired before that
-  keeps no machine, so consumers also keep it off that harness. **Revisit
-  when** such records matter on a consumer: a one-shot command on the writer
-  could stamp them.
-
 - **Verify Claude slugs for symlinked working directories.** Engram expands,
   absolutizes and cleans `--cwd`, and targets the main repository slug
   for Claude runs from subdirectories or linked worktrees. Normalization

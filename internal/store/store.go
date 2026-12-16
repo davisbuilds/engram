@@ -24,8 +24,8 @@ const (
 	Unchanged Outcome = "unchanged"
 	Conflict  Outcome = "conflict"
 	// CanonicalAhead is an import candidate whose native is unchanged since the
-	// last agreeing import while canonical has moved on: nothing to write, and
-	// not a conflict.
+	// last agreeing import while canonical has moved on: canonical's content
+	// stays, only the importing machine is recorded, and it is not a conflict.
 	CanonicalAhead Outcome = "canonical_ahead"
 )
 
@@ -33,7 +33,8 @@ const (
 // differing content is refused (Conflict) unless force is set, so engram never
 // silently overwrites a hand-edited canonical memory. Identical content is a
 // no-op (Unchanged), and a difference confined to provenance backfills the
-// stored file's empty provenance fields without needing force (Updated).
+// stored file's empty provenance fields without needing force (Updated). A
+// CanonicalAhead save records only the import machine, unless forced.
 func Save(root string, m *schema.CanonicalMemory, force bool) (Outcome, string, error) {
 	rendered, err := m.Render()
 	if err != nil {
@@ -68,6 +69,16 @@ func Save(root string, m *schema.CanonicalMemory, force bool) (Outcome, string, 
 		if err != nil {
 			return "", path, err
 		}
+	case CanonicalAhead:
+		if force {
+			break
+		}
+		if merged != existing {
+			if err := writeMemory(path, merged); err != nil {
+				return "", path, err
+			}
+		}
+		return CanonicalAhead, path, nil
 	default:
 		if !force {
 			return outcome, path, nil
@@ -77,6 +88,14 @@ func Save(root string, m *schema.CanonicalMemory, force bool) (Outcome, string, 
 		return "", path, err
 	}
 	return Updated, path, nil
+}
+
+func writeMemory(path string, m *schema.CanonicalMemory) error {
+	rendered, err := m.Render()
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(path, rendered)
 }
 
 // Plan decides what saving cand over existing would do, without touching disk.
@@ -89,8 +108,9 @@ func Save(root string, m *schema.CanonicalMemory, force bool) (Outcome, string, 
 // its stored value, and cand can never strip provenance. Any other difference is
 // a Conflict, and the returned memory is nil, unless cand is an import
 // candidate and existing records a merge base (provenance.import_hash): then a
-// candidate matching the base is CanonicalAhead (canonical moved; nothing to
-// write), and a stored memory matching it fast-forwards to the candidate's
+// candidate matching the base is CanonicalAhead (canonical moved; its content
+// is kept, and the returned copy records the candidate's import machine when
+// stored lacks or differs from it), and a stored memory matching it fast-forwards to the candidate's
 // description, type and body (Updated), keeping canonical's own fields.
 func Plan(existing, cand *schema.CanonicalMemory) (Outcome, *schema.CanonicalMemory) {
 	if existing == nil {
@@ -117,6 +137,11 @@ func Plan(existing, cand *schema.CanonicalMemory) (Outcome, *schema.CanonicalMem
 	if base != "" && cp.ImportHash != "" && SameLineage(existing.Provenance, cp) {
 		switch {
 		case cp.ImportHash == base:
+			if cp.ImportMachine != "" && cp.ImportMachine != existing.Provenance.ImportMachine {
+				stamped := *existing
+				stamped.Provenance.ImportMachine = cp.ImportMachine
+				return CanonicalAhead, &stamped
+			}
 			return CanonicalAhead, existing
 		case schema.NativeHash(existing) == base:
 			// WHY: Fast-forward: take what the native authors, keep what canonical owns.

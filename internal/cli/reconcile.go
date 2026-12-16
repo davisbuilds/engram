@@ -27,11 +27,22 @@ import (
 // operator. Propagation is additive and cross-harness only: a memory imported
 // from a harness is not rendered back into that same harness (it already has it,
 // natively), so reconcile never fights or overwrites a harness's own memory.
-func cmdReconcile(e *env, name string, _ []string) int {
+func cmdReconcile(e *env, name string, args []string) int {
+	pa, perr := parseArgs(args, *reconcileArgs)
+	if perr != nil {
+		e.emit(name, false, nil, nil, perr, nil)
+		return exitUsage
+	}
+	claim := pa.bools["--claim-legacy-imports"]
 	s, rerr := e.newSession()
 	if rerr != nil {
 		e.emit(name, false, nil, nil, rerr, nil)
 		return exitError
+	}
+	writerID := s.machine
+	if claim && writerID == "" {
+		e.emit(name, false, nil, nil, claimRefused("this machine has no machine ID, so it has never imported: claim legacy imports only on the writer"), nil)
+		return exitUsage
 	}
 
 	imports, warns, ierr := s.gatherImports()
@@ -68,6 +79,12 @@ func cmdReconcile(e *env, name string, _ []string) int {
 	}
 	if absent {
 		canonical.holdAbsent(root)
+	}
+	if claim {
+		if cerr := claimPrecondition(canonical.mems, writerID); cerr != nil {
+			e.emit(name, false, nil, warns, cerr, nil)
+			return exitUsage
+		}
 	}
 	canonAt := len(warns)
 	warns = append(warns, canonical.warns...)
@@ -144,6 +161,16 @@ func cmdReconcile(e *env, name string, _ []string) int {
 		}
 	}
 
+	var claimed []map[string]string
+	if claim {
+		var cerr *RespError
+		claimed, cerr = s.claimLegacyImports(root, merged, e.apply)
+		if cerr != nil {
+			e.emit(name, false, nil, warns, cerr, nil)
+			return exitError
+		}
+	}
+
 	findings := review.Analyze(merged)
 	reviewItems := make([]map[string]any, 0, len(findings))
 	var next []NextStep
@@ -201,13 +228,65 @@ func cmdReconcile(e *env, name string, _ []string) int {
 		syncEntries = append(syncEntries, entry)
 	}
 
-	e.emit(name, exit == exitOK, map[string]any{
+	data := map[string]any{
 		"apply": e.apply, "cwd": s.cwd, "host": s.host,
 		"import": importEntries,
 		"review": map[string]any{"count": len(findings), "findings": reviewItems},
 		"sync":   syncEntries,
-	}, warns, harnessFailure(syncEntries), next)
+	}
+	if claim {
+		data["claimed_imports"] = orEmpty(claimed)
+	}
+	e.emit(name, exit == exitOK, data, warns, harnessFailure(syncEntries), next)
 	return exit
+}
+
+func claimRefused(msg string) *RespError {
+	return &RespError{Code: "claim_refused", Message: msg}
+}
+
+// claimPrecondition refuses a legacy-import claim unless canonical shows this
+// machine as its only importer: some record carries this machine's ID and
+// none carries another's.
+func claimPrecondition(mems []*schema.CanonicalMemory, id string) *RespError {
+	ours := false
+	for _, m := range mems {
+		switch m.Provenance.ImportMachine {
+		case "":
+		case id:
+			ours = true
+		default:
+			return claimRefused(m.Name + " was imported on another machine; claim legacy imports only when one machine has ever imported")
+		}
+	}
+	if !ours {
+		return claimRefused("no canonical memory was imported on this machine; claim legacy imports only on the writer")
+	}
+	return nil
+}
+
+// claimLegacyImports records this machine on every imported memory that has
+// no import machine, whose native original may be gone. An apply writes each
+// one; a dry run only reports them.
+func (s *session) claimLegacyImports(root string, mems []*schema.CanonicalMemory, apply bool) ([]map[string]string, *RespError) {
+	var out []map[string]string
+	for _, m := range mems {
+		h := originHarness(m)
+		if h == "" || m.Provenance.ImportMachine != "" {
+			continue
+		}
+		if apply {
+			stamped := *m
+			stamped.Provenance.ImportMachine = s.machine
+			if _, err := store.Replace(root, &stamped); err != nil {
+				return out, &RespError{Code: "save", Message: err.Error()}
+			}
+			*m = stamped
+		}
+		out = append(out, map[string]string{"name": m.Name, "harness": h})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["name"] < out[j]["name"] })
+	return out, nil
 }
 
 func mergeImports(saveRoot string, existing []*schema.CanonicalMemory, imports []importGather, withheld map[string]string, tombs tombstone.Set) (merged []*schema.CanonicalMemory, entries []map[string]any, hadConflict bool, notes []string, err error) {
@@ -269,6 +348,10 @@ func mergeImports(saveRoot string, existing []*schema.CanonicalMemory, imports [
 					planned = m
 				}
 				add(planned)
+			case store.CanonicalAhead:
+				if planned != nil {
+					add(planned)
+				}
 			case store.Conflict:
 				hadConflict = true
 			}
