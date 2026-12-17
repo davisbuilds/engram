@@ -70,6 +70,16 @@ Fix simple, quick, or blocking issues inline when within the active task's scope
   identity and a way to distinguish native content and Engram echoes across
   versions. Use an explicit adoption decision for any mapping from v1 Task
   Groups to v2 evidence.
+- **Index canonical once per import batch.** `store.Save` calls `Load`, which
+  walks and parses the whole canonical root
+  (`internal/store/store.go:38-43,308-309`). Reconcile, `import --apply` and
+  curate apply save each candidate separately, so a batch grows quadratically
+  while it holds the canonical lock. On 2026-12-16 at 237acbd a throwaway store
+  test saving N memories into a temporary root took 0.54 s at 250, 2.2 s at 500
+  and 9.0 s at 1,000; a 2026-12-15 sandbox measured a no-op `reconcile --apply`
+  at 35 s for 1,000 memories. **Next:** add a batch saver that locates once
+  under the caller's lock and updates its index after each write. Keep `Save`'s
+  signature, and keep result rows and written bytes identical.
 
 ## Modelling
 
