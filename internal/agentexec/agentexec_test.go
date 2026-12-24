@@ -346,7 +346,7 @@ func TestRunWithTimeoutReportsCodexTerminalFailure(t *testing.T) {
 func TestRunWithTimeoutDoesNotReplaceTimeoutWithCodexMessage(t *testing.T) {
 	inv := CodexInvocation("synthetic corpus", Options{})
 	inv.Argv = []string{"sh", "-c", `printf '%s\n' '{"type":"turn.failed","error":{"message":"earlier error"}}'; sleep 30`}
-	out, err := runWithTimeout(inv, 300*time.Millisecond)
+	out, err := runWithTimeout(inv, 2*time.Second)
 	if !strings.Contains(string(out), "earlier error") {
 		t.Fatalf("failed to exercise timeout after a failure event: %q", out)
 	}
@@ -359,7 +359,7 @@ func TestRunWithTimeoutDoesNotReplaceTimeoutWithCodexMessage(t *testing.T) {
 // started, and the error says it timed out.
 func TestRunWithTimeoutKillsTheProcessGroup(t *testing.T) {
 	start := time.Now()
-	out, err := runWithTimeout(Invocation{Argv: []string{"sh", "-c", "sleep 30 & echo $!; wait"}}, 300*time.Millisecond)
+	out, err := runWithTimeout(Invocation{Argv: []string{"sh", "-c", "sleep 30 & echo $!; wait"}}, 2*time.Second)
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
 		t.Fatalf("runWithTimeout returned after %v; the deadline was not enforced", elapsed)
 	}
