@@ -40,7 +40,7 @@ func seedCanon(t *testing.T, canon string, names ...string) {
 
 func TestCurateRequestedModelsAndOverridesReachRunner(t *testing.T) {
 	for _, harness := range []struct{ name, model string }{
-		{"claude-code", "claude-sonnet-5-5"}, {"codex", "gpt-6.1-terra"},
+		{"claude-code", "sonnet"}, {"codex", "gpt-6.1-terra"},
 	} {
 		for _, mode := range []string{"default", "config", "flags"} {
 			t.Run(harness.name+"/"+mode, func(t *testing.T) {

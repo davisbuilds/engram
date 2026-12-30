@@ -127,7 +127,7 @@ func defaults() Config {
 			HarnessCodex:  {Home: filepath.Join(home, ".codex")},
 		},
 		Curate: CurateConfig{Models: map[string]ModelChoice{
-			HarnessClaude: {Model: "claude-sonnet-5-5", Effort: "high"},
+			HarnessClaude: {Model: "sonnet", Effort: "high"},
 			HarnessCodex:  {Model: "gpt-6.1-terra", Effort: "high"},
 		}},
 	}
