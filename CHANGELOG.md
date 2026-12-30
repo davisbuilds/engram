@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/davisbuilds/engram/compare/v0.10.0...v0.10.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* default Claude curation to the newest Sonnet ([#115](https://github.com/davisbuilds/engram/issues/115)) ([ca5c32b](https://github.com/davisbuilds/engram/commit/ca5c32bc6dc477189e5ed273bc9262bee3587564))
+
 ## [0.10.0](https://github.com/davisbuilds/engram/compare/v0.9.0...v0.10.0) (2026-12-16)
 
 
