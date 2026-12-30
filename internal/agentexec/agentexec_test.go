@@ -76,10 +76,10 @@ func TestCodexArgv(t *testing.T) {
 }
 
 func TestClaudeInvocationCarriesModelEffortAndJSON(t *testing.T) {
-	argv := ClaudeInvocation("prompt here", Options{Model: "claude-sonnet-5-5", Effort: "high"}).Argv
+	argv := ClaudeInvocation("prompt here", Options{Model: "sonnet", Effort: "high"}).Argv
 	joined := strings.Join(argv, " ")
 	for _, want := range []string{
-		"--output-format json", "--model claude-sonnet-5-5", "--effort high",
+		"--output-format json", "--model sonnet", "--effort high",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("argv missing %q: %v", want, argv)
